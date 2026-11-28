@@ -29,6 +29,8 @@
     const viewportState = { width:window.innerWidth, baseline:window.innerHeight, height:0, top:0, keyboard:false, scale:window.visualViewport?.scale || 1, followLatest:true };
     const scrollLayout = { height:0, viewport:0, frame:0, smooth:false, touchY:null };
     let viewportFrame = 0;
+    let replyFocusId='',replyFocusEpoch=0,replyFocusFollowing=true,replyPreviousFollowing=false;
+    let pollEpoch=0,pollMessageId='',pollBeforeText='',pollBeforeEffect=null,pollBeforeEffectAll=false;
     let preferences = new Map(), inboxStates = new Map(), inboxStops = new Map(), inboxTimer;
     const inboxViews = new WeakMap();
     let deletedGroups = [], groupToDelete = '', groupDeletionBusy = false;
@@ -51,6 +53,10 @@
         context:()=>({user,store,cid:activeId,chatVersion,model,messages,preferences:preferences.get(activeId)||{}}),
         dismiss,openDialog,positionActions:positionMessageActions,renderMessages,nameOf,previewText,status
     });
+    const replyFocus=node('section','reply-focus-history');replyFocus.id='reply-focus-history';replyFocus.hidden=true;replyFocus.tabIndex=0;replyFocus.setAttribute('role','region');replyFocus.setAttribute('aria-label','Conversazione in risposta');
+    const replyFocusList=node('div','reply-focus-list'),replyFocusRows=new Map();replyFocus.append(replyFocusList);scroll.after(replyFocus);
+    $('active-conversation').querySelector('.conversation-header').append($('cancel-reply'));$('cancel-reply').classList.add('reply-mode-close');$('cancel-reply').hidden=true;
+    $('reply-preview').setAttribute('role','status');$('cancel-poll').append(window.HarzafiMessageIcons.create('close'));
     function verifiedBadge(uid) {
         if(!verifiedAccounts.has(uid))return null;
         const badge=node('span','verified-account');badge.setAttribute('role','img');badge.setAttribute('aria-label','Account ufficiale · Amministratore di Harzafi FSL');badge.title='Amministratore di Harzafi FSL';
@@ -110,6 +116,7 @@
     function nearBottom() { return scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 90; }
     function rememberScrollLayout() { scrollLayout.height=scroll.scrollHeight;scrollLayout.viewport=scroll.clientHeight; }
     function bottom(animate = false) {
+        if(replyFocusId){replyFocusFollowing=true;replyFocus.scrollTo({top:replyFocus.scrollHeight,behavior:animate&&!reduced.matches?'smooth':'instant'});return;}
         cancelAnimationFrame(scrollLayout.frame);scrollLayout.frame=0;
         viewportState.followLatest=true;scrollLayout.smooth=animate&&!reduced.matches;
         scroll.scrollTo({top:scroll.scrollHeight,behavior:scrollLayout.smooth?'smooth':'instant'});
@@ -122,7 +129,7 @@
     // A late photo, font, quote or viewport resize changes the layout after the
     // first snapshot. Keep following the end until the reader scrolls away.
     function followChangedLayout() {
-        if(scrollLayout.frame||scrollLayout.smooth||!activeId||!viewportState.followLatest||document.hidden||$('reply-thread').open)return;
+        if(scrollLayout.frame||scrollLayout.smooth||!activeId||!viewportState.followLatest||document.hidden||$('reply-thread').open||replyFocusId)return;
         const current=chatVersion,id=activeId;
         scrollLayout.frame=requestAnimationFrame(()=>{
             scrollLayout.frame=0;
@@ -275,7 +282,8 @@
             player.pause();player.removeAttribute('src');player.load();
         }
         media?.cancelActivity?.();resetVoice();resetAttachment();
-        if (activeId) drafts.set(activeId, { text:input.value, replyTo, textEffect:draftEffect, effectAll:draftEffectAll });
+        if (activeId) drafts.set(activeId, { text:input.value, replyTo, textEffect:draftEffect, effectAll:draftEffectAll,poll:savedPollDraft() });
+        resetReplyFocus();resetPollDraft();
         if (writeTyping) stopTyping();
         ++chatVersion; chatStops.splice(0).forEach(stop => stop());
         replyObserver.disconnect(); replyThreads.clear(); openThreadId = '';
@@ -304,7 +312,7 @@
         $('conversation-list').replaceChildren(); $('contact-list').replaceChildren(); $('conversation-search').value = ''; $('contact-search').value = '';
         $('messages-enable').disabled = false; enrollmentBusy = false;
         drafts.clear(); outbox.clear();effects?.clear();
-        for(const id of ['edit-message-input','attachment-caption','group-title','poll-question'])$(id).value='';
+        for(const id of ['edit-message-input','attachment-caption','group-title'])$(id).value='';
         document.querySelectorAll('.poll-option-input').forEach(e=>e.value='');$('media-viewer-image').removeAttribute('src');
     }
     function connected() {
@@ -314,9 +322,12 @@
         const unavailablePeer=!groupChat() && person(recipientUid).enabled === false;
         const voiceOpen=!$('voice-draft').hidden;
         input.hidden=voiceOpen;$('attach-message').hidden=voiceOpen;$('cancel-recording').hidden=!voiceOpen;
-        $('send-message').hidden = voiceOpen || !input.value.trim(); $('voice-message').hidden = voiceOpen || !!input.value.trim();
-        $('send-message').disabled = !activeId || !input.value.trim() || offline || sending || unavailablePeer;
-        $('attach-message').disabled=$('voice-message').disabled=!activeId || offline || unavailablePeer || sending;
+        const pollOpen=!$('poll-draft').hidden;
+        input.readOnly=pollOpen&&sending;$('add-poll-option').disabled=pollOpen&&sending;
+        $('send-message').hidden = voiceOpen || (!pollOpen&&!input.value.trim()); $('voice-message').hidden = voiceOpen || pollOpen || !!input.value.trim();
+        $('send-message').disabled = !activeId || (pollOpen?!pollPayload():!input.value.trim()) || offline || sending || unavailablePeer;
+        $('send-message').setAttribute('aria-label',pollOpen?'Invia sondaggio':'Invia messaggio');$('cancel-poll').disabled=sending;
+        $('attach-message').disabled=$('voice-message').disabled=!activeId || offline || unavailablePeer || sending || pollOpen;
     }
     function resizeInput() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight || 34, 150) + 'px'; connected();syncEmojiDraft();syncEffectDraft(); }
     function chatError(error) {
@@ -517,6 +528,7 @@
         $('active-conversation').hidden = false; $('conversation-placeholder').hidden = true; app.classList.add('conversation-open');
         updateHeader();applyPreferences(); renderConversations(); status(); $('history-status').textContent = 'Caricamento dei messaggi…'; $('load-older').hidden = true;
         updateViewport();
+        if(draft?.poll)openPollDraft(draft.poll,false);
         let initial = true;
         chatStops.push(store.listen(id, snapshot => {
             if (current !== chatVersion || id !== activeId) return;
@@ -532,6 +544,7 @@
             $('load-older').hidden = !hasMore;
             $('history-status').textContent = snapshot.metadata?.fromCache ? 'Connessione in corso. Mostro i messaggi già disponibili.' : !messages.size ? 'È l’inizio della vostra conversazione.' : '';
             renderMessages({animate:initial ? 'history' : true});
+            if(initial&&replyTo&&!replyFocusId)enterReplyFocus(replyTo,null,false);
             if (stick) bottom(); else if (incoming) $('new-messages-indicator').hidden = false;
             if (!snapshot.metadata?.fromCache && stick) scheduleRead();
             initial = false;
@@ -581,8 +594,46 @@
         if(interactions.hidden().has(id)){status('Mostra di nuovo il messaggio dalle informazioni della conversazione per rispondere.');return;}
         const message = messages.get(id) || quotes.get(id); if (!message?.senderUid) return;
         replyTo = id; $('reply-name').textContent = 'Risposta a ' + nameOf(message.senderUid); $('reply-text').textContent = previewText(message);
-        const current = chatVersion; reveal($('reply-preview'), true); await dismiss($('message-actions')); if (current === chatVersion) { input.focus(); resizeInput(); bottom(); }
+        const current=chatVersion,source=rowNodes.get(id)?.querySelector('.message-bubble')?.getBoundingClientRect();
+        await dismiss($('message-actions'));if(current!==chatVersion)return;
+        enterReplyFocus(id,source);input.focus({preventScroll:true});resizeInput();
     }
+    function composerPlaceholder(){input.placeholder=!$('poll-draft').hidden?'Commenta o invia':replyFocusId?'Rispondi':'Messaggio di testo';}
+    function positionReplyFocus(){if(!replyFocusId)return;Object.assign(replyFocus.style,{left:scroll.offsetLeft+'px',top:scroll.offsetTop+'px',width:scroll.clientWidth+'px',height:scroll.clientHeight+'px'});if(replyFocusFollowing)replyFocus.scrollTop=replyFocus.scrollHeight;}
+    function renderReplyFocus(){
+        if(!replyFocusId)return;const original=quotes.get(replyFocusId)||messages.get(replyFocusId),thread=replyThreads.get(replyFocusId),hidden=interactions.hidden();
+        if(!original){replyFocusList.replaceChildren(node('p','','Caricamento del messaggio…'));return;}if(!original.senderUid||hidden.has(replyFocusId)){exitReplyFocus(false);return;}
+        const values=[original,...new Map([...[...(thread?.rows||new Map()).values()],...[...messages.values()].filter(m=>m.replyTo===replyFocusId)].filter(m=>m.id!==replyFocusId&&!hidden.has(m.id)).map(m=>[m.id,m])).values()];
+        values.splice(1,values.length-1,...values.slice(1).sort((a,b)=>model.millis(a.createdAt)-model.millis(b.createdAt)));
+        const signature=JSON.stringify([values,peers().map(uid=>model.millis(states.get(uid)?.readAt))]);if(replyFocus.dataset.signature===signature){positionReplyFocus();return;}replyFocus.dataset.signature=signature;
+        const following=replyFocusFollowing,top=replyFocus.scrollTop,elements=[];
+        const visible=new Set(values.map(message=>message.id));for(const [id,saved]of replyFocusRows)if(!visible.has(id)){saved.stops.forEach(stop=>stop());replyFocusRows.delete(id);}
+        for(const [index,message]of values.entries()){
+            const messageSignature=JSON.stringify([message.id,message.senderUid,message.type||'text',message.text||'',message.replyTo||'',model.millis(message.createdAt)||message.localTime||0,!!message.pending,!!message.failed,model.millis(message.editedAt),message.attachment,message.poll,message.transcript,message.textEffect,index===0]),saved=replyFocusRows.get(message.id),own=message.senderUid===user.uid,date=model.millis(message.createdAt)||message.localTime||Date.now();
+            const read=peers().length>0&&peers().every(uid=>model.millis(states.get(uid)?.readAt)>=date);
+            if(saved?.signature===messageSignature){const meta=saved.element.querySelector('.message-meta');if(meta&&!message.failed)meta.textContent=message.pending?'Invio…':read?'Letto':'Inviato';elements.push(saved.element);continue;}
+            saved?.stops.forEach(stop=>stop());const stops=[];
+            const row=node('div','focused-reply-row'+(own?' own':''));row.dataset.focusedMessage=message.id;
+            if(index===0){const date=model.millis(message.createdAt);if(date)row.append(node('time','focused-reply-date',day.format(date)+' · '+time.format(date)));}
+            if(groupChat()&&!own)row.append(node('strong','message-sender',nameOf(message.senderUid)));
+            const bubble=node('div','message-bubble');if(message.type==='poll')renderPoll(bubble,message);else if(message.text){const text=node('span','message-text');effects.render(text,message.text,message.textEffect);bubble.append(text);}
+            if(message.attachment)renderMedia(bubble,message,replyFocus,stops);
+            if(message.editedAt)bubble.append(node('small','message-edited','Modificato'));row.append(bubble);
+            if(own){const meta=node('span','message-meta',message.failed?'Invio non riuscito':message.pending?'Invio…':read?'Letto':'Inviato');if(message.failed){const retry=node('button','','Riprova');retry.type='button';retry.addEventListener('click',()=>retrySend(message.id));meta.append(retry);}row.append(meta);}replyFocusRows.set(message.id,{element:row,signature:messageSignature,stops});elements.push(row);
+        }
+        const keep=new Set(elements);for(const child of [...replyFocusList.children])if(!keep.has(child))child.remove();
+        elements.forEach((row,index)=>{if(replyFocusList.children[index]!==row)replyFocusList.insertBefore(row,replyFocusList.children[index]||null);});positionReplyFocus();replyFocus.scrollTop=following?replyFocus.scrollHeight:top;
+    }
+    function enterReplyFocus(id,source,animate=true){
+        ++replyFocusEpoch;if(!replyFocusId)replyPreviousFollowing=viewportState.followLatest;pauseFollowing();clearTimeout(readTimer);replyFocusId=replyTo=id;replyFocusFollowing=true;
+        scroll.inert=true;scroll.setAttribute('aria-hidden','true');replyFocus.hidden=false;$('cancel-reply').hidden=false;$('active-conversation').classList.add('reply-focus');$('reply-preview').hidden=false;composerPlaceholder();
+        ensureThread(id);replyFocus.dataset.signature='';renderReplyFocus();positionReplyFocus();
+        if(animate){motion(replyFocus,'conversation',true);motion($('cancel-reply'),'accessory',true);const bubble=replyFocusList.querySelector('.message-bubble'),target=bubble?.getBoundingClientRect();if(source&&target&&!reduced.matches&&target.width){const animation=bubble.animate([{transform:`translate(${source.x-target.x}px,${source.y-target.y}px) scale(${source.width/target.width},${source.height/target.height})`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'});motions.set(bubble,animation);animation.finished.catch(()=>{}).finally(()=>{if(motions.get(bubble)===animation)motions.delete(bubble);});}}
+    }
+    function resetReplyFocus(){++replyFocusEpoch;replyFocusId='';cancelWithin(replyFocus);replyFocusRows.forEach(saved=>saved.stops.forEach(stop=>stop()));replyFocusRows.clear();replyFocus.hidden=true;replyFocusList.replaceChildren();replyFocus.dataset.signature='';scroll.inert=false;scroll.removeAttribute('aria-hidden');$('active-conversation').classList.remove('reply-focus');$('cancel-reply').hidden=true;$('reply-preview').hidden=true;composerPlaceholder();}
+    async function exitReplyFocus(animate=true){const request=++replyFocusEpoch,current=chatVersion,follow=replyPreviousFollowing;replyFocusId=replyTo='';composerPlaceholder();$('active-conversation').classList.remove('reply-focus');if(animate){motion($('cancel-reply'),'accessory',false);await motion(replyFocus,'conversation',false);}if(current!==chatVersion||request!==replyFocusEpoch)return;resetReplyFocus();viewportState.followLatest=follow;if(follow)bottom();scheduleRead();}
+    replyFocus.addEventListener('scroll',()=>{replyFocusFollowing=replyFocus.scrollHeight-replyFocus.scrollTop-replyFocus.clientHeight<90;},{passive:true});
+    const replyLayout=new ResizeObserver(positionReplyFocus);replyLayout.observe(scroll);replyLayout.observe($('message-form'));replyLayout.observe(replyFocusList);
     function threadLabel(thread) {
         if (!thread?.ready || thread.cacheOnly) return 'Mostra risposte';
         const hidden=interactions.hidden(),count=[...thread.rows.keys()].filter(id=>!hidden.has(id)).length;
@@ -604,10 +655,10 @@
             thread.more = snapshot.docs.length > thread.limit;
             thread.cacheOnly = !!snapshot.metadata?.fromCache;
             thread.ready = true; thread.loading = false;
-            updateThreadLinks(); renderThread();
+            updateThreadLinks(); renderThread(); renderReplyFocus();
         }, () => {
             if (current !== chatVersion || request !== thread.request) return;
-            thread.error = true; thread.loading = false; updateThreadLinks(); renderThread();
+            thread.error = true; thread.loading = false; updateThreadLinks(); renderThread(); renderReplyFocus();
         }, thread.limit);
     }
     function ensureThread(id) {
@@ -782,7 +833,7 @@
             if(animate && message.textEffect && !message.editedAt && !message.failed){const body=row.querySelector('.message-text');if(body)effects.schedule(body,message.textEffect,user.uid+'/'+activeId+'/'+message.id);}
             previous = message;
         }
-        updateThreadLinks(); renderThread();
+        updateThreadLinks(); renderThread(); renderReplyFocus();
     }
     function renderPoll(bubble,message) {
         const poll=message.poll, panel=node('div','message-poll');if(!poll)return;
@@ -790,7 +841,7 @@
         poll.options.forEach((option,index)=>{const count=votes.filter(value=>value===index).length,button=node('button','poll-option');button.type='button';button.setAttribute('aria-pressed',String(poll.votes?.[user.uid]===index));button.style.setProperty('--poll-percent',(total?count/total*100:0)+'%');button.append(node('span','',option),node('strong','',String(count)));button.addEventListener('click',async()=>{const current=chatVersion;button.disabled=true;try{await store.vote(activeId,message.id,index);}catch(_){if(current===chatVersion)status('Il voto non è stato salvato. Riprova.',true);}finally{button.disabled=false;}});panel.append(button);});
         panel.append(node('small','poll-meta',total+' '+(total===1?'voto':'voti')+' · Voti visibili ai partecipanti'));bubble.append(panel);
     }
-    function renderMedia(bubble,message) {
+    function renderMedia(bubble,message,container=scroll,stops=chatStops) {
         const attachment=message.attachment,current=chatVersion,writer=store;
         const load=()=>media.load(attachment,writer);
         if(message.type==='image'||message.type==='video') {
@@ -808,13 +859,13 @@
                 });
             }else{element.controls=true;element.preload='metadata';}bubble.append(element);
             // Load only visible media, rather than all files in a long conversation.
-            const observer=new IntersectionObserver(entries=>{if(!entries.some(e=>e.isIntersecting))return;observer.disconnect();if(current!==chatVersion||!element.isConnected)return;load().then(url=>{if(current===chatVersion&&element.isConnected)element.src=url;}).catch(()=>{if(current===chatVersion)element.replaceWith(node('span','media-error','Allegato non disponibile. Riapri la conversazione per riprovare.'));});},{root:scroll,rootMargin:'250px'});observer.observe(element);chatStops.push(()=>observer.disconnect());
+            const observer=new IntersectionObserver(entries=>{if(!entries.some(e=>e.isIntersecting))return;observer.disconnect();if(current!==chatVersion||!element.isConnected)return;load().then(url=>{if(current===chatVersion&&element.isConnected)element.src=url;}).catch(()=>{if(current===chatVersion&&element.isConnected)element.replaceWith(node('span','media-error','Allegato non disponibile. Riapri la conversazione per riprovare.'));});},{root:container,rootMargin:'250px'});observer.observe(element);stops.push(()=>observer.disconnect());
             if(message.type==='image')element.addEventListener('click',async()=>{try{const url=await load();if(current!==chatVersion)return;const dialog=$('media-viewer');$('media-viewer-image').src=url;openDialog(dialog);}catch(_){if(current===chatVersion)status('Non è stato possibile aprire la foto.',true);}});
         } else if(message.type==='audio') {
             const panel=node('div','message-audio'),player=audioUI.player({source:load,duration:attachment.duration,media});panel.audioController=player;panel.append(player.element);
-            const audioObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){audioObserver.disconnect();if(current===chatVersion&&panel.isConnected)player.prepare().catch(()=>{});}},{root:scroll,rootMargin:'500px'});
-            audioObserver.observe(panel);chatStops.push(()=>audioObserver.disconnect());
-            chatStops.push(()=>player.destroy());
+            const audioObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){audioObserver.disconnect();if(current===chatVersion&&panel.isConnected)player.prepare().catch(()=>{});}},{root:container,rootMargin:'500px'});
+            audioObserver.observe(panel);stops.push(()=>audioObserver.disconnect());
+            stops.push(()=>player.destroy());
             const details=node('details','message-transcript');details.append(node('summary','','Trascrizione automatica'));
             details.open=!!message.transcript;
             const copy=node('p','',message.transcript || 'La trascrizione viene elaborata su questo dispositivo e può contenere errori. Al primo utilizzo scarica il modello di riconoscimento vocale (circa 75 MB).');details.append(copy);
@@ -976,7 +1027,7 @@
     function resetAttachment(){preparedAttachment=null;attachmentId='';voicePreview?.destroy();voicePreview=null;if(localPreview)URL.revokeObjectURL(localPreview);localPreview='';$('attachment-preview').replaceChildren();$('voice-preview').replaceChildren();}
     function previewAttachment(prepared){$('attachment-preview').replaceChildren();const box=node('div','attachment-preview');box.append(node('strong','',prepared.name),node('small','',formatSize(prepared.size)));if(prepared.type==='image'){localPreview=URL.createObjectURL(prepared.file);const img=node('img');img.alt='Anteprima allegato';img.src=localPreview;box.prepend(img);}$('attachment-preview').append(box);}
     $('message-attachment-input').addEventListener('change',async event=>{const file=event.target.files[0];if(!file||!activeId)return;const current=chatVersion;resetAttachment();$('attachment-status').textContent='Preparo l’allegato…';$('send-attachment').disabled=true;$('attachment-caption').value='';openDialog($('attachment-dialog'));try{const prepared=await media.prepare(file);if(current!==chatVersion)return;preparedAttachment=prepared;previewAttachment(prepared);$('attachment-status').textContent='Foto ottimizzate · Audio fino a 8 MB · Video fino a 20 MB · File fino a 10 MB.';$('send-attachment').disabled=false;}catch(_){if(current===chatVersion)$('attachment-status').textContent='Formato non supportato o file troppo grande. Scegli un altro allegato.';}});
-    async function sendAttachment(voice=false){if(!preparedAttachment||!activeId||sending||voiceBusy)return;const current=chatVersion,writer=store,cid=activeId,session=version,reply=replyTo,caption=voice?'':$('attachment-caption').value,members=conversation()?.members.slice() || [],sender=user,button=$(voice?'send-recording':'send-attachment'),notice=$(voice?'voice-status':'attachment-status');attachmentId ||= writer.newMessageId(cid);sending=true;button.disabled=true;if(voice){$('voice-draft').dataset.state='uploading';voicePreview?.audio.pause();$('cancel-recording').disabled=$('resume-recording').disabled=true;}connected();try{const attachment=await media.upload(cid,attachmentId,preparedAttachment,value=>{if(current===chatVersion)notice.textContent='Caricamento… '+Math.round(value)+'%';},writer);if(session!==version)return;await writer.sendMedia(cid,attachmentId,attachment,caption,reply);window.HarzafiMessagePush?.sent(cid,attachmentId,members,sender).catch(()=>{});if(current!==chatVersion)return;resetAttachment();replyTo='';reveal($('reply-preview'),false);if(voice)resetVoice();else await dismiss($('attachment-dialog'));bottom();}catch(_){if(current===chatVersion){if(voice)$('voice-draft').dataset.state='error';notice.textContent='Invio non riuscito. L’allegato rimane qui: riprova quando torni online.';}}finally{if(current===chatVersion){sending=false;button.disabled=false;if(voice){$('cancel-recording').disabled=false;$('resume-recording').disabled=voiceDuration()>=119.9;}connected();}}}
+    async function sendAttachment(voice=false){if(!preparedAttachment||!activeId||sending||voiceBusy)return;const current=chatVersion,writer=store,cid=activeId,session=version,reply=replyTo,caption=voice?'':$('attachment-caption').value,members=conversation()?.members.slice() || [],sender=user,button=$(voice?'send-recording':'send-attachment'),notice=$(voice?'voice-status':'attachment-status');attachmentId ||= writer.newMessageId(cid);sending=true;button.disabled=true;if(voice){$('voice-draft').dataset.state='uploading';voicePreview?.audio.pause();$('cancel-recording').disabled=$('resume-recording').disabled=true;}connected();try{const attachment=await media.upload(cid,attachmentId,preparedAttachment,value=>{if(current===chatVersion)notice.textContent='Caricamento… '+Math.round(value)+'%';},writer);if(session!==version)return;await writer.sendMedia(cid,attachmentId,attachment,caption,reply);window.HarzafiMessagePush?.sent(cid,attachmentId,members,sender).catch(()=>{});if(current!==chatVersion)return;resetAttachment();replyTo=replyFocusId||'';if(!replyFocusId)reveal($('reply-preview'),false);if(voice)resetVoice();else await dismiss($('attachment-dialog'));bottom();}catch(_){if(current===chatVersion){if(voice)$('voice-draft').dataset.state='error';notice.textContent='Invio non riuscito. L’allegato rimane qui: riprova quando torni online.';}}finally{if(current===chatVersion){sending=false;button.disabled=false;if(voice){$('cancel-recording').disabled=false;$('resume-recording').disabled=voiceDuration()>=119.9;}connected();}}}
     $('send-attachment').addEventListener('click',()=>sendAttachment());$('send-recording').addEventListener('click',()=>sendAttachment(true));
     $('attachment-dialog').addEventListener('close',()=>{if(!sending)resetAttachment();});
     const voiceDuration=()=>voiceSegments.reduce((total,segment)=>total+(segment.duration||0),0);
@@ -1010,9 +1061,37 @@
     $('cancel-recording').addEventListener('click',()=>{if(sending)return;resetVoice();resetAttachment();$('voice-message').focus({preventScroll:true});});
     $('voice-draft').addEventListener('keydown',event=>{if(event.key==='Escape'&&!sending){event.preventDefault();$('cancel-recording').click();}});
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&recording)stopRecording();});
-    $('new-poll').addEventListener('click',async()=>{const current=chatVersion;await dismiss($('composer-menu'));if(current!==chatVersion)return;$('poll-form').reset();$('poll-status').textContent='';while($('poll-options').children.length>2)$('poll-options').lastChild.remove();openDialog($('poll-dialog'));});
-    $('add-poll-option').addEventListener('click',()=>{const count=$('poll-options').children.length;if(count>=6)return;const label=node('label','','Opzione '+(count+1)),option=node('input','poll-option-input');option.maxLength=100;option.required=true;label.append(option);$('poll-options').append(label);});
-    $('poll-form').addEventListener('submit',async event=>{event.preventDefault();const current=chatVersion,cid=activeId,mid=store.newMessageId(activeId),members=conversation()?.members.slice() || [],sender=user;$('send-poll').disabled=true;try{await store.sendPoll(cid,mid,$('poll-question').value,[...document.querySelectorAll('.poll-option-input')].map(e=>e.value),replyTo);window.HarzafiMessagePush?.sent(cid,mid,members,sender).catch(()=>{});if(current!==chatVersion)return;replyTo='';reveal($('reply-preview'),false);await dismiss($('poll-dialog'));bottom();}catch(_){if(current===chatVersion)$('poll-status').textContent='Controlla la domanda e le opzioni: devono essere diverse. Poi riprova.';}finally{$('send-poll').disabled=false;}});
+    function pollValues(){return [...$('poll-options').querySelectorAll('input')].map(e=>e.value.trim()).filter(Boolean);}
+    function pollPayload(){try{if(input.value.trim().length>240)return null;return model.pollValue(input.value.trim()||'Sondaggio',pollValues());}catch(_){return null;}}
+    function savedPollDraft(){return $('poll-draft').hidden?null:{options:[...$('poll-options').querySelectorAll('input')].map(e=>e.value),question:input.value,beforeText:pollBeforeText,beforeEffect:pollBeforeEffect,beforeEffectAll:pollBeforeEffectAll};}
+    function animateComposerHeight(before){const form=$('message-form'),after=form.offsetHeight;if(reduced.matches||Math.abs(after-before)<1)return;cancelMotion(form);const animation=form.animate([{height:before+'px',overflow:'clip'},{height:after+'px',overflow:'clip'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});motions.set(form,animation);animation.finished.catch(()=>{}).finally(()=>{if(motions.get(form)===animation)motions.delete(form);});}
+    function pollOption(value=''){
+        const row=node('label','inline-poll-option'),number=$('poll-options').children.length+1,option=node('input','poll-option-input'),label=node('span','sr-only','Opzione '+number);
+        option.maxLength=100;option.value=value;option.placeholder='Opzione '+number;option.setAttribute('aria-label','Opzione '+number);row.append(label,option);$('poll-options').append(row);
+        option.addEventListener('input',()=>{pollMessageId='';$('poll-status').textContent='';$('add-poll-option').hidden=$('poll-options').children.length>=6||![...$('poll-options').querySelectorAll('input')].at(-1)?.value.trim();connected();});
+        option.addEventListener('keydown',event=>{if(event.key!=='Enter')return;event.preventDefault();const rows=[...$('poll-options').querySelectorAll('input')],next=rows[rows.indexOf(option)+1];if(next)next.focus();else if(rows.length<6){const added=pollOption();motion(added.parentElement,'accessory',true);added.focus();}else input.focus();});return option;
+    }
+    function openPollDraft(saved,animate=true){
+        const previousHeight=$('message-form').offsetHeight;
+        ++pollEpoch;pollMessageId='';pollBeforeText=saved?.beforeText??input.value;pollBeforeEffect=saved?.beforeEffect??draftEffect;pollBeforeEffectAll=saved?.beforeEffectAll??draftEffectAll;
+        $('poll-options').replaceChildren();for(const value of saved?.options||['','',''])pollOption(value);input.value=saved?.question||'';input.maxLength=240;draftEffect=null;draftEffectAll=false;draftText=input.value;
+        $('poll-draft').hidden=false;$('message-form').classList.add('poll-composing');$('poll-status').textContent='';$('add-poll-option').hidden=true;composerPlaceholder();resizeInput();
+        if(animate){animateComposerHeight(previousHeight);motion($('poll-draft'),'accessory',true,{duration:300});$('poll-options').querySelector('input').focus({preventScroll:true});}
+    }
+    function resetPollDraft(restore=false){++pollEpoch;pollMessageId='';$('poll-draft').hidden=true;$('message-form').classList.remove('poll-composing');$('poll-options').replaceChildren();$('poll-status').textContent='';input.maxLength=2000;
+        if(restore){input.value=pollBeforeText;draftEffect=pollBeforeEffect;draftEffectAll=pollBeforeEffectAll;draftText=input.value;}pollBeforeText='';pollBeforeEffect=null;pollBeforeEffectAll=false;composerPlaceholder();resizeInput();}
+    async function closePollDraft(restore=true){const request=++pollEpoch,current=chatVersion;if(restore)input.focus({preventScroll:true});await motion($('poll-draft'),'accessory',false,{duration:210});if(current===chatVersion&&request===pollEpoch){const previousHeight=$('message-form').offsetHeight;resetPollDraft(restore);animateComposerHeight(previousHeight);}}
+    $('new-poll').addEventListener('click',async()=>{const current=chatVersion;await dismiss($('composer-menu'));if(current===chatVersion&&activeId)openPollDraft();});
+    $('cancel-poll').addEventListener('click',()=>{if(!sending)closePollDraft();});
+    $('add-poll-option').addEventListener('click',()=>{if($('poll-options').children.length>=6)return;const option=pollOption();motion(option.parentElement,'accessory',true);option.focus();$('add-poll-option').hidden=true;});
+    async function sendInlinePoll(){
+        const payload=pollPayload();if(!payload){$('poll-status').textContent='Inserisci almeno due opzioni diverse.';return;}
+        const current=chatVersion,session=version,cid=activeId,writer=store,mid=pollMessageId||=store.newMessageId(activeId),members=conversation()?.members.slice()||[],sender=user,reply=replyTo;
+        sending=true;connected();$('poll-options').querySelectorAll('input').forEach(e=>e.disabled=true);
+        try{await writer.sendPoll(cid,mid,payload.question,payload.options,reply);window.HarzafiMessagePush?.sent(cid,mid,members,sender).catch(()=>{});if(current!==chatVersion||session!==version)return;await closePollDraft();replyTo=replyFocusId||'';if(!replyFocusId)reveal($('reply-preview'),false);bottom();}
+        catch(_){if(current===chatVersion)$('poll-status').textContent='Invio non riuscito. Il sondaggio è conservato qui: riprova.';}
+        finally{if(current===chatVersion){sending=false;$('poll-options').querySelectorAll('input').forEach(e=>e.disabled=false);connected();}}
+    }
     async function jumpTo(id) {
         if(interactions.hidden().has(id)){status('Questo messaggio è nascosto per te. Puoi mostrarlo dalle informazioni della conversazione.');return;}
         pauseFollowing();
@@ -1045,7 +1124,7 @@
     $('reply-action').addEventListener('click', () => startReply(actionId));
     $('message-actions').addEventListener('keydown',event=>{if(event.key==='Tab')$('message-actions').dataset.inputMode='keyboard';});
     $('message-actions').addEventListener('pointerdown',()=>{$('message-actions').dataset.inputMode='pointer';});
-    $('cancel-reply').addEventListener('click', () => { replyTo = ''; reveal($('reply-preview'), false); input.focus(); });
+    $('cancel-reply').addEventListener('click',()=>exitReplyFocus());
     $('copy-message').addEventListener('click', async () => {
         const message = messages.get(actionId); if (!message) return;
         const current=chatVersion, selected=actionId;
@@ -1081,10 +1160,10 @@
     }
     function scheduleRead() {
         clearTimeout(readTimer);
-        if (!activeId || document.hidden || !navigator.onLine || !nearBottom() || $('reply-thread').open) return;
+        if (!activeId || document.hidden || !navigator.onLine || !nearBottom() || $('reply-thread').open || replyFocusId) return;
         const id = activeId, current = chatVersion;
         readTimer = setTimeout(() => {
-            if (current !== chatVersion || document.hidden || !nearBottom() || $('reply-thread').open) return;
+            if (current !== chatVersion || document.hidden || !nearBottom() || $('reply-thread').open || replyFocusId) return;
             const latest = [...messages.values()].filter(m => !m.pending && m.senderUid !== user.uid && model.millis(m.createdAt)).sort((a, b) => model.millis(b.createdAt) - model.millis(a.createdAt))[0];
             if (!latest || model.millis(states.get(user.uid)?.readAt) >= model.millis(latest.createdAt)) return;
             store.state(id, { readAt:latest.createdAt, isTyping:!!input.value.trim() }).catch(() => {});
@@ -1113,20 +1192,22 @@
     function retrySend(id) { const message = pending.get(id); if (message && !message.pending && navigator.onLine) deliver(message); }
     $('message-form').addEventListener('submit', async event => {
         event.preventDefault(); if (!activeId || sending || !navigator.onLine || (!groupChat() && person(recipientUid).enabled === false)) return;
+        if(!$('poll-draft').hidden){await sendInlinePoll();return;}
         let text; try { text = model.messageText(input.value); } catch (error) { status(error.code === 'message-too-long' ? 'Il messaggio può contenere fino a 2.000 caratteri.' : 'Scrivi un messaggio prima di inviarlo.', true); return; }
         const id = store.newMessageId(activeId), message = { id, text, senderUid:user.uid, replyTo, reactions:{}, localTime:Date.now() };
         if(draftEffect){try{const effect=model.textEffect(draftEffect,text);if(effect)message.textEffect=effect;}catch(_){status('Seleziona di nuovo l’effetto per questo testo.',true);return;}}
-        pending.set(id, message); input.value = '';draftEffect=null;draftEffectAll=false;draftText=''; replyTo = ''; reveal($('reply-preview'), false); status(); stopTyping(); resizeInput();
+        pending.set(id, message); input.value = '';draftEffect=null;draftEffectAll=false;draftText=''; replyTo = replyFocusId || ''; if(!replyFocusId)reveal($('reply-preview'), false); status(); stopTyping(); resizeInput();
         await deliver(message);
     });
     input.addEventListener('input', () => {
         if(draftEffect){if(draftEffectAll)draftEffect={name:draftEffect.name,start:0,end:input.value.trim().length};else if(input.value!==draftText)draftEffect=null;}
+        if(!$('poll-draft').hidden){pollMessageId='';$('poll-status').textContent='';}
         draftText=input.value;resizeInput();typing();
     });
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && window.matchMedia('(min-width:701px)').matches) { event.preventDefault(); $('message-form').requestSubmit(); } });
     input.addEventListener('blur', () => { stopTyping(); viewport(); });
     input.addEventListener('focus', viewport);
-    document.addEventListener('keydown',event=>{if(event.key==='Tab')document.body.classList.add('messages-keyboard-navigation');});
+    document.addEventListener('keydown',event=>{if(event.key==='Tab')document.body.classList.add('messages-keyboard-navigation');if(event.key==='Escape'&&!document.querySelector('dialog[open]')){if(!$('poll-draft').hidden&&!sending){event.preventDefault();closePollDraft();}else if(replyFocusId){event.preventDefault();exitReplyFocus();}}});
     document.addEventListener('pointerdown',()=>document.body.classList.remove('messages-keyboard-navigation'),{capture:true,passive:true});
     scroll.addEventListener('scroll', () => {
         cancelMessagePress();
@@ -1173,7 +1254,7 @@
             requestAnimationFrame(()=>{if(current===chatVersion&&activeId&&viewportState.height===height&&!$('reply-thread').open&&Math.abs(scroll.scrollTop-anchor)<1)bottom();});
         }
         Object.assign(viewportState,{width:window.innerWidth,height,top,scale,keyboard:keyboardOpen});
-        syncEmojiDraft();
+        syncEmojiDraft();positionReplyFocus();
         if($('composer-menu').open)repositionComposerMenu();
         if($('message-actions').open)positionMessageActions();
     }
