@@ -37,7 +37,9 @@
 @keyframes tapback-appear{from{opacity:0;transform:translateY(5px) scale(.68)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.messages-page .message-reactions{animation:none}}
 @media(max-width:700px){.messages-page .own .message-bubble-wrap.has-reactions{margin-right:8px}}
-.apple-emoji{display:inline-block;width:1.18em;height:1.18em;vertical-align:-.22em;position:relative;white-space:nowrap;font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif;font-weight:normal;font-style:normal;line-height:1;letter-spacing:0}
+/* Use the box bottom as the inline baseline, rather than the hidden native
+   emoji font's platform-dependent baseline. Draft glyphs remain normal inline text. */
+.apple-emoji{display:inline-block;width:1.18em;height:1.18em;vertical-align:-.22em;overflow:hidden;position:relative;white-space:nowrap;font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif;font-weight:normal;font-style:normal;line-height:1;letter-spacing:0}
 .apple-emoji-art{position:absolute;inset:0;display:block;background-image:url('IMMAGINI/emoji-apple-16.webp');background-size:var(--emoji-sheet-size);background-position:var(--emoji-position);background-repeat:no-repeat;pointer-events:none}
 .emoji-ready .apple-emoji{color:transparent!important;text-shadow:none!important;-webkit-text-fill-color:transparent}
 .apple-emoji-art{visibility:hidden}.emoji-ready .apple-emoji-art{visibility:visible}
