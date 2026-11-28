@@ -3,10 +3,34 @@
     const data = window.HarzafiEmojiData;
     if (!data || typeof Intl.Segmenter !== 'function') return;
     const segmenter = new Intl.Segmenter(undefined, {granularity:'grapheme'});
-    const source = 'IMMAGINI/emoji-apple-16.webp', sheet = data.size, cell = data.cell;
+    const version = '20261128-hd-v1';
+    const source = 'IMMAGINI/emoji-apple-16-64.webp?v=' + version;
     const key = value => [...value].map(c=>c.codePointAt(0).toString(16)).filter(c=>c!=='fe0f').join('-');
     const lookup = value => value.includes('\ufe0e') ? null : data.items[key(value)];
-    function fragment(value) {
+    const tileLoads = new Map();
+    function paintArt(art, position, definition, url) {
+        const scale = 1.18 / definition.cell;
+        art.style.backgroundImage = 'url("' + url + '")';
+        art.style.setProperty('--emoji-sheet-size', `${definition.size[0]*scale}em ${definition.size[1]*scale}em`);
+        art.style.setProperty('--emoji-position', `${-(position[0]*(definition.cell+2)+1)*scale}em ${-(position[1]*(definition.cell+2)+1)*scale}em`);
+    }
+    function tile(index) {
+        if (tileLoads.has(index)) return tileLoads.get(index);
+        const url = 'IMMAGINI/emoji-apple-hd-' + String(index).padStart(2,'0') + '.webp?v=' + version;
+        let request;
+        request = new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => {
+                if (image.naturalWidth !== data.hd.size[0] || image.naturalHeight !== data.hd.size[1]) { reject(new Error('emoji-tile-size')); return; }
+                Promise.resolve(image.decode?.()).then(() => resolve(url), reject);
+            };
+            image.onerror = () => reject(new Error('emoji-tile-unavailable'));
+            image.src = url;
+        }).catch(error => { if (tileLoads.get(index) === request) tileLoads.delete(index); throw error; });
+        tileLoads.set(index, request);
+        return request;
+    }
+    function fragment(value, {large=false} = {}) {
         const result = document.createDocumentFragment();
         let plain = '';
         for (const {segment} of segmenter.segment(value)) {
@@ -16,16 +40,17 @@
             const glyph = document.createElement('span'); glyph.className = 'apple-emoji';
             glyph.append(document.createTextNode(segment));
             const art = document.createElement('span'); art.className = 'apple-emoji-art'; art.setAttribute('aria-hidden','true');
-            // The transparent one-pixel gutter is excluded from the displayed cell.
-            const scale = 1.18 / cell;
-            art.style.setProperty('--emoji-sheet-size', `${sheet[0]*scale}em ${sheet[1]*scale}em`);
-            art.style.setProperty('--emoji-position', `${-(position[0]*(cell+2)+1)*scale}em ${-(position[1]*(cell+2)+1)*scale}em`);
+            // Always show the ready 64 px sheet while the requested HD tile loads.
+            // Both sources use the same footprint and transparent one-pixel gutter.
+            paintArt(art, position, data, source);
+            const high = large && data.hd?.items[key(segment)];
+            if (high) tile(high[0]).then(url => paintArt(art, [high[1],high[2]], data.hd, url)).catch(() => {});
             glyph.append(art); result.append(glyph);
         }
         if (plain) result.append(document.createTextNode(plain));
         return result;
     }
-    function render(element, value) { element.replaceChildren(fragment(String(value))); }
+    function render(element, value, options) { element.replaceChildren(fragment(String(value), options)); }
     function enhance(root) {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         const texts = []; let current;
@@ -82,6 +107,6 @@
             }
         }
     });
-    window.HarzafiEmoji = {render,enhance,mirror};
+    window.HarzafiEmoji = {render,enhance,mirror,catalog:data.catalog || [],categories:data.categories || []};
     enhance(document.body); observer.observe(document.body,{childList:true,subtree:true,characterData:true});
 })();

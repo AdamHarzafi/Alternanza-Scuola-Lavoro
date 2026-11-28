@@ -45,6 +45,11 @@
     const chatName = c => c.kind === 'group' ? c.title || 'Conversazione di gruppo' : person(c.members.find(uid => uid !== user.uid)).name;
     const latestTime = c => Math.max(model.millis(c.lastAt),model.millis(c.updatedAt));
     const previewText = message => model.preview ? model.preview(message) : message.text || 'Allegato';
+    function validReaction(value){try{return !!model.reactionEmoji(value);}catch(_){return false;}}
+    const interactions=window.HarzafiMessageInteractions.create({
+        context:()=>({user,store,cid:activeId,chatVersion,model,messages,preferences:preferences.get(activeId)||{}}),
+        dismiss,openDialog,positionActions:positionMessageActions,renderMessages,nameOf,previewText,status
+    });
     function verifiedBadge(uid) {
         if(!verifiedAccounts.has(uid))return null;
         const badge=node('span','verified-account');badge.setAttribute('role','img');badge.setAttribute('aria-label','Account ufficiale · Amministratore di Harzafi FSL');badge.title='Amministratore di Harzafi FSL';
@@ -70,6 +75,7 @@
         const value=preferences.get(activeId) || {}; $('active-conversation').dataset.background=value.background || 'default';
         $('mute-conversation').checked=value.muted===true;
         document.querySelectorAll('input[name="chat-background"]').forEach(option=>{option.checked=option.value===(value.background||'default');});
+        interactions.preferencesChanged();
     }
     const motionFrames = {
         dialog:[{opacity:0,transform:'translateY(12px) scale(.975)'},{opacity:1,transform:'translateY(0) scale(1)'}],
@@ -211,7 +217,7 @@
             }
             if(dialog.id==='message-actions'&&!dialog.open){cancelWithin(dialog);dialog.classList.remove('message-context-animating');$('action-message-text').replaceChildren();actionOriginRect=null;}
         });
-        dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(dialog); });
+        dialog.addEventListener('cancel', event => { event.preventDefault(); if(dialog.id==='message-actions'&&interactions.handleCancel())return;dismiss(dialog); });
         dialog.addEventListener('click', event => { if (event.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dismiss(dialog); });
         dialog.addEventListener('keydown', event => {
             if (event.key !== 'Tab') return;
@@ -242,6 +248,7 @@
         $('gate-spinner').hidden = !loading; $('messages-enable').hidden = !enable; $('messages-retry').hidden = !retry;
     }
     function clearChat(writeTyping = true) {
+        interactions.clear();
         for(const player of $('message-list').querySelectorAll('audio,video')){
             player.pause();player.removeAttribute('src');player.load();
         }
@@ -315,7 +322,8 @@
             const other = c.members.find(uid => uid !== user.uid), title = chatName(c), updated = latestTime(c), dateLabel = listDate({toMillis:()=>updated}), writing = writers(c.id);
             const readAt=Math.max(model.millis(preferences.get(c.id)?.readAt),model.millis(inboxStates.get(c.id)?.get(user.uid)?.readAt));
             const unread=!!c.lastSender && c.lastSender!==user.uid && updated>readAt;
-            const view=[title,updated,dateLabel,unread,c.id===activeId,c.kind,c.lastSender===user.uid,c.lastText||'',verifiedAccounts.has(other),c.members.join('\0'),...c.members.filter(uid=>uid!==user.uid).slice(0,c.kind==='group'?2:1).map(uid=>person(uid).photoData),JSON.stringify(writing.map(([uid])=>[uid,nameOf(uid)]))];
+            const lastHidden=preferences.get(c.id)?.hiddenMessageIds?.includes(c.lastMessageId);
+            const view=[title,updated,dateLabel,unread,c.id===activeId,c.kind,c.lastSender===user.uid,lastHidden?'Messaggio nascosto per te':c.lastText||'',verifiedAccounts.has(other),c.members.join('\0'),...c.members.filter(uid=>uid!==user.uid).slice(0,c.kind==='group'?2:1).map(uid=>person(uid).photoData),JSON.stringify(writing.map(([uid])=>[uid,nameOf(uid)]))];
             const existing=previous.get(c.id), saved=existing && inboxViews.get(existing);
             if(saved && view.length===saved.length && view.every((value,index)=>value===saved[index])){buttons.push(existing);continue;}
             const button = node('button', 'conversation-item'); button.type = 'button'; button.dataset.conversation = c.id;
@@ -329,7 +337,7 @@
             heading.append(nameLabel(c.kind==='group'?'':other,title,'strong'),meta);
             let preview;
             if(writing.length){preview=node('span','conversation-typing');preview.setAttribute('aria-label',writing.map(([uid])=>nameOf(uid)).join(', ')+' sta scrivendo');for(let i=0;i<3;i++)preview.append(node('span','typing-dot'));preview.append(node('span','','Sta scrivendo…'));}
-            else preview=node('span', 'conversation-preview', (c.lastSender === user.uid ? 'Tu: ' : '') + (c.lastText || 'Inizia la conversazione.'));
+            else preview=node('span', 'conversation-preview', lastHidden?'Messaggio nascosto per te':(c.lastSender === user.uid ? 'Tu: ' : '') + (c.lastText || 'Inizia la conversazione.'));
             copy.append(heading,preview);
             const marker=node('span','conversation-status-marker');
             if(unread){const dot=node('span','unread-dot');dot.setAttribute('role','img');dot.setAttribute('aria-label','Messaggi non letti');marker.append(dot);}
@@ -382,7 +390,12 @@
             if(current!==version)return;verifiedAccounts=new Set(snapshot.docs.filter(d=>d.data().enabled===true&&d.data().kind==='administrator').map(d=>d.id));
             renderConversations();renderContacts();if(activeId){updateHeader();renderMessages();}
         },()=>{if(current===version){verifiedAccounts.clear();renderConversations();renderContacts();if(activeId){updateHeader();renderMessages();}}}));
-        globalStops.push(store.settings(snapshot=>{if(current!==version)return;preferences=new Map(snapshot.docs.map(d=>[d.id,d.data()]));for(const [id,value] of preferences)if(typeof value.muted==='boolean')window.HarzafiMessagePush?.preferences(id,value.muted).catch(()=>{});renderConversations();if(activeId)applyPreferences();},()=>{}));
+        globalStops.push(store.settings(snapshot=>{
+            if(current!==version)return;const previousHidden=JSON.stringify(preferences.get(activeId)?.hiddenMessageIds || []);
+            preferences=new Map(snapshot.docs.map(d=>[d.id,d.data()]));
+            for(const [id,value] of preferences)if(typeof value.muted==='boolean')window.HarzafiMessagePush?.preferences(id,value.muted).catch(()=>{});
+            renderConversations();if(activeId){applyPreferences();if(previousHidden!==JSON.stringify(preferences.get(activeId)?.hiddenMessageIds || []))renderMessages();}
+        },()=>{}));
         $('conversation-status').textContent = 'Caricamento delle conversazioni…';
         globalStops.push(store.contacts(snapshot => {
             if (current !== version) return;
@@ -509,6 +522,7 @@
     }
     function quoteFor(message) {
         if (!message.replyTo) return null;
+        if(interactions.hidden().has(message.replyTo))return {id:message.replyTo,text:'Messaggio nascosto per te',senderUid:''};
         const known = quotes.get(message.replyTo); if (known) return known;
         if (!requestedQuotes.has(message.replyTo)) {
             requestedQuotes.add(message.replyTo); const current = chatVersion;
@@ -522,6 +536,7 @@
     }
     function cancelMessagePress(){clearTimeout(longPressTimer);pressTarget?.classList.remove('message-pressing');pressTarget=null;}
     function openActions(id, inputMode='pointer') {
+        if(interactions.selectionActive())return;
         $('message-actions').dataset.inputMode=inputMode;
         const message = messages.get(id); if (!message || message.pending || message.failed) return;
         cancelMessagePress();if($('message-actions').open&&actionId===id)return;
@@ -538,27 +553,17 @@
         $('action-message-text').classList.toggle('own',message.senderUid===user.uid);
         $('edit-message-action').hidden=message.senderUid!==user.uid || (message.type && message.type!=='text');
         $('copy-message').hidden=$('select-message-action').hidden=!message.text;
-        const picker = $('reaction-picker'); picker.replaceChildren();
-        const labels = ['Cuore', 'Mi piace', 'Non mi piace', 'Risata', 'Punto esclamativo', 'Domanda'];
-        model.REACTIONS.forEach((emoji, i) => {
-            const button = node('button', '', emoji); button.type = 'button'; button.setAttribute('aria-label', labels[i]);
-            button.setAttribute('aria-pressed', String(message.reactions?.[user.uid] === emoji));
-            button.addEventListener('click', async () => {
-                const current = chatVersion, id = activeId; picker.querySelectorAll('button').forEach(b => b.disabled = true);
-                try { await store.react(id, message.id, emoji); if (current === chatVersion) await dismiss($('message-actions')); }
-                catch (_) { if (current === chatVersion) $('action-status').textContent = 'La reazione non è stata salvata. Riprova.'; }
-                finally { picker.querySelectorAll('button').forEach(b => b.disabled = false); }
-            }); picker.append(button);
-        }); openDialog($('message-actions'));
+        interactions.openReactions(message);openDialog($('message-actions'));
     }
     async function startReply(id) {
+        if(interactions.hidden().has(id)){status('Mostra di nuovo il messaggio dalle informazioni della conversazione per rispondere.');return;}
         const message = messages.get(id) || quotes.get(id); if (!message?.senderUid) return;
         replyTo = id; $('reply-name').textContent = 'Risposta a ' + nameOf(message.senderUid); $('reply-text').textContent = previewText(message);
         const current = chatVersion; reveal($('reply-preview'), true); await dismiss($('message-actions')); if (current === chatVersion) { input.focus(); resizeInput(); bottom(); }
     }
     function threadLabel(thread) {
         if (!thread?.ready || thread.cacheOnly) return 'Mostra risposte';
-        const count = thread.rows.size;
+        const hidden=interactions.hidden(),count=[...thread.rows.keys()].filter(id=>!hidden.has(id)).length;
         return thread.more ? thread.limit + '+ risposte' : count + (count === 1 ? ' risposta' : ' risposte');
     }
     function updateThreadLinks() {
@@ -628,8 +633,8 @@
     function renderThread() {
         if (!openThreadId || !activeId) return;
         const id=openThreadId, thread=replyThreads.get(id); if (!thread) return;
-        const original=quotes.get(id) || messages.get(id);
-        const rows=[...thread.rows.values()].sort((a,b)=>model.millis(a.createdAt)-model.millis(b.createdAt)||a.id.localeCompare(b.id));
+        const hidden=interactions.hidden(),original=hidden.has(id)?{text:'Messaggio nascosto per te',senderUid:'',hiddenForMe:true}:quotes.get(id) || messages.get(id);
+        const rows=[...thread.rows.values()].filter(message=>!hidden.has(message.id)).sort((a,b)=>model.millis(a.createdAt)-model.millis(b.createdAt)||a.id.localeCompare(b.id));
         const signature=JSON.stringify([id,original,thread.loading,thread.error,thread.more,thread.cacheOnly,thread.limit,rows,rows.map(message=>[nameOf(message.senderUid),verifiedAccounts.has(message.senderUid)]),nameOf(original?.senderUid),verifiedAccounts.has(original?.senderUid)]);
         if($('reply-thread').dataset.renderSignature===signature)return;
         $('reply-thread').dataset.renderSignature=signature;
@@ -667,7 +672,9 @@
     $('reply-thread').addEventListener('close',()=>{if($('reply-thread').open)return;openThreadId='';$('reply-thread').dataset.renderSignature='';$('thread-original').replaceChildren();$('thread-replies').replaceChildren();scheduleRead();});
     function renderMessages({animate = false} = {}) {
         if (!activeId) return;
-        const values = [...messages.values()].sort((a, b) => (model.millis(a.createdAt) || a.localTime || Date.now()) - (model.millis(b.createdAt) || b.localTime || Date.now()) || a.id.localeCompare(b.id));
+        const hidden=interactions.hidden();
+        for(const [id,row]of rowNodes)if(hidden.has(id)){row.querySelector('.message-audio')?.audioController?.destroy();effects?.cancelWithin(row);row.remove();rowNodes.delete(id);}
+        const values = [...messages.values()].filter(message=>!hidden.has(message.id)).sort((a, b) => (model.millis(a.createdAt) || a.localTime || Date.now()) - (model.millis(b.createdAt) || b.localTime || Date.now()) || a.id.localeCompare(b.id));
         const replyParents=new Set(values.filter(message=>message.replyTo).map(message=>message.replyTo));
         let previous;
         for (let index = 0; index < values.length; index++) {
@@ -713,13 +720,13 @@
                 bubble.addEventListener('contextmenu', event => { if(event.target.closest('button,input,a,audio,video,summary'))return;event.preventDefault();openActions(message.id); });
                 bubble.addEventListener('dblclick', event => {if(!event.target.closest('button,input,a,audio,video,summary'))openActions(message.id);});
                 let pressPoint;
-                bubble.addEventListener('pointerdown', event => { if(event.button!==0||event.isPrimary===false||event.target.closest('button,input,a,audio,video,summary'))return;cancelMessagePress();pressTarget=bubble;bubble.classList.add('message-pressing');pressPoint=[event.clientX,event.clientY];suppressClick=false;longPressTimer=setTimeout(()=>{suppressClick=true;openActions(message.id);},450); });
+                bubble.addEventListener('pointerdown', event => { if(interactions.selectionActive()||event.button!==0||event.isPrimary===false||event.target.closest('button,input,a,audio,video,summary'))return;cancelMessagePress();pressTarget=bubble;bubble.classList.add('message-pressing');pressPoint=[event.clientX,event.clientY];suppressClick=false;longPressTimer=setTimeout(()=>{suppressClick=true;openActions(message.id);},450); });
                 bubble.addEventListener('pointermove', event => { if(pressTarget===bubble&&pressPoint&&Math.hypot(event.clientX-pressPoint[0],event.clientY-pressPoint[1])>10)cancelMessagePress(); });
                 for(const name of ['pointerup','pointercancel'])bubble.addEventListener(name,()=>{if(pressTarget===bubble)cancelMessagePress();pressPoint=null;});
-                bubble.addEventListener('click', event => { if (suppressClick) { event.preventDefault(); suppressClick = false; } });
+                bubble.addEventListener('click', event => { if(interactions.selectionActive()&&!event.target.closest('button,input,a,audio,video,summary')){event.preventDefault();interactions.toggleSelection(message.id);return;}if (suppressClick) { event.preventDefault(); suppressClick = false; } });
                 const bubbleWrap=node('div','message-bubble-wrap');bubbleWrap.append(bubble);cluster.append(bubbleWrap, actions);
                 if(quoted){const response=node('div','reply-response');response.append(replyConnector(),cluster);row.append(response);}else row.append(cluster);
-                const reactions = Object.entries(message.reactions || {}).filter(([, emoji]) => model.REACTIONS.includes(emoji));
+                const reactions = Object.entries(message.reactions || {}).filter(([, emoji]) => validReaction(emoji));
                 if (reactions.length) {
                     const group = reusableReactions || node('div', 'message-reactions');
                     if(!reusableReactions){
@@ -728,7 +735,7 @@
                         let width=0,lineWidth=0,lines=1;
                         for (const emoji of types) {
                             const reactors = reactions.filter(([, value]) => value === emoji),counted=reactors.length>1,chip = node('button', 'reaction-chip'+(counted?' has-count':'')),chipWidth=counted?56:36;
-                            chip.append(node('span','reaction-emoji',emoji));if(counted)chip.append(node('span','reaction-count',String(reactors.length)));
+                            const glyph=node('span','reaction-emoji');if(window.HarzafiEmoji)window.HarzafiEmoji.render(glyph,emoji,{large:true});else glyph.textContent=emoji;chip.append(glyph);if(counted)chip.append(node('span','reaction-count',String(reactors.length)));
                             if(lineWidth&&lineWidth+5+chipWidth>219){lines++;lineWidth=0;}
                             lineWidth+=(lineWidth?5:0)+chipWidth;width=Math.max(width,lineWidth);
                             chip.type = 'button';chip.setAttribute('aria-pressed',String(message.reactions[user.uid]===emoji));chip.setAttribute('aria-label',reactors.map(([uid])=>nameOf(uid)).join(' e ')+': '+emoji+'. Gestisci reazione');
@@ -748,6 +755,7 @@
             }
             // Reuse nodes so focus and a user's place in the conversation survive updates.
             const existing = $('message-list').children[index]; if (existing !== row) $('message-list').insertBefore(row, existing || null);
+            interactions.applyRow(row,message);
             if (isNew && animate && (animate !== 'history' || index >= values.length - 6)) motion(row, 'message', true, {duration:300,delay:animate === 'history' ? Math.max(0, index - values.length + 6) * 24 : 0});
             if(animate && message.textEffect && !message.editedAt && !message.failed){const body=row.querySelector('.message-text');if(body)effects.schedule(body,message.textEffect,user.uid+'/'+activeId+'/'+message.id);}
             previous = message;
@@ -984,6 +992,7 @@
     $('add-poll-option').addEventListener('click',()=>{const count=$('poll-options').children.length;if(count>=6)return;const label=node('label','','Opzione '+(count+1)),option=node('input','poll-option-input');option.maxLength=100;option.required=true;label.append(option);$('poll-options').append(label);});
     $('poll-form').addEventListener('submit',async event=>{event.preventDefault();const current=chatVersion,cid=activeId,mid=store.newMessageId(activeId),members=conversation()?.members.slice() || [],sender=user;$('send-poll').disabled=true;try{await store.sendPoll(cid,mid,$('poll-question').value,[...document.querySelectorAll('.poll-option-input')].map(e=>e.value),replyTo);window.HarzafiMessagePush?.sent(cid,mid,members,sender).catch(()=>{});if(current!==chatVersion)return;replyTo='';reveal($('reply-preview'),false);await dismiss($('poll-dialog'));bottom();}catch(_){if(current===chatVersion)$('poll-status').textContent='Controlla la domanda e le opzioni: devono essere diverse. Poi riprova.';}finally{$('send-poll').disabled=false;}});
     async function jumpTo(id) {
+        if(interactions.hidden().has(id)){status('Questo messaggio è nascosto per te. Puoi mostrarlo dalle informazioni della conversazione.');return;}
         const current = chatVersion; let attempts = 0;
         while (!rowNodes.has(id) && hasMore && attempts++ < 8 && current === chatVersion) await loadOlder();
         if (current !== chatVersion) return;

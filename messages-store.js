@@ -5,6 +5,15 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
     const REACTIONS = ['❤️', '👍', '👎', '😂', '‼️', '❓'];
+    const MAX_HIDDEN_MESSAGES = 500, MAX_SELECTION_MESSAGES = 100;
+    const emojiComponent = '(?:\\p{Emoji_Modifier_Base}\\uFE0F?\\p{Emoji_Modifier}|\\p{Extended_Pictographic}\\uFE0F?)';
+    const reactionPattern = new RegExp('^(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|\\u{1F3F4}[\\u{E0061}-\\u{E007A}]{2,8}\\u{E007F}|' + emojiComponent + '(?:\\u200D' + emojiComponent + '){0,7})$', 'u');
+    function reactionEmoji(value) {
+        if (typeof value !== 'string' || !value.length || value.length > 64 || !reactionPattern.test(value)
+            || [...value].some(character => !/[\p{Emoji}\u200D\uFE0F\u20E3\u{E0061}-\u{E007A}\u{E007F}]/u.test(character))
+            || (typeof Intl.Segmenter === 'function' && [...new Intl.Segmenter(undefined, {granularity:'grapheme'}).segment(value)].length !== 1)) throw failure('invalid-reaction');
+        return value;
+    }
     const MAX_LENGTH = 2000;
     const TEXT_EFFECTS = ['big', 'small', 'shake', 'nod', 'explode', 'ripple', 'bloom', 'jitter'];
     const MAX_GROUP_MEMBERS = 30;
@@ -122,6 +131,24 @@
             conversations: (receive, fail) => chats.where('members', 'array-contains', uid).limit(100).onSnapshot({ includeMetadataChanges:true }, receive, fail),
             settings: (receive, fail) => preferences.limit(100).onSnapshot(receive, fail),
             saveConversationSettings: (id, patch) => preferences.doc(id).set(preferencesPatch(patch), { merge:true }),
+            async setMessagesHidden(id, messageIds, hidden = true) {
+                if (typeof id !== 'string' || !id || id.includes('/') || typeof hidden !== 'boolean'
+                    || !Array.isArray(messageIds) || messageIds.length < 1 || messageIds.length > MAX_SELECTION_MESSAGES
+                    || messageIds.some(value => typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(value))
+                    || new Set(messageIds).size !== messageIds.length) throw failure('invalid-message-selection');
+                const ref = preferences.doc(id);
+                return db.runTransaction(async transaction => {
+                    const snapshot = await transaction.get(ref), saved = snapshot.exists ? snapshot.data() : {};
+                    const current = Array.isArray(saved.hiddenMessageIds) ? saved.hiddenMessageIds : [];
+                    const values = new Set(current.filter(value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value)));
+                    for (const messageId of messageIds) if (hidden) values.add(messageId); else values.delete(messageId);
+                    if (values.size > MAX_HIDDEN_MESSAGES) throw failure('hidden-messages-limit');
+                    const next = [...values];
+                    if (next.length === current.length && next.every((value, index) => value === current[index])) return next;
+                    transaction.set(ref, { hiddenMessageIds:next, updatedAt:timestamp() }, { merge:true });
+                    return next;
+                });
+            },
             async open(otherUid) {
                 const id = conversationId(uid, otherUid), ref = chat(id);
                 await db.runTransaction(async transaction => {
@@ -285,7 +312,7 @@
                 try { return await promise; } catch (error) { if (grants.get(id)?.promise === promise) grants.delete(id); throw error; }
             },
             async react(id, messageId, emoji) {
-                if (!REACTIONS.includes(emoji)) throw failure('invalid-reaction');
+                reactionEmoji(emoji);
                 const ref = message(id, messageId);
                 await db.runTransaction(async transaction => {
                     const snapshot = await transaction.get(ref);
@@ -301,5 +328,5 @@
             now: timestamp
         };
     }
-    return { create, groupOwner, REACTIONS, MAX_LENGTH, TEXT_EFFECTS, textEffect, MAX_GROUP_MEMBERS, BACKGROUNDS, MEDIA_LIMITS, MEDIA_MIMES, RAW_CHUNK_BYTES, BASE64_CHUNK_CHARS, MAX_CHUNKS, millis, messageText, conversationId, mediaKind, attachmentValue, pollValue, preview };
+    return { create, groupOwner, REACTIONS, reactionEmoji, MAX_HIDDEN_MESSAGES, MAX_SELECTION_MESSAGES, MAX_LENGTH, TEXT_EFFECTS, textEffect, MAX_GROUP_MEMBERS, BACKGROUNDS, MEDIA_LIMITS, MEDIA_MIMES, RAW_CHUNK_BYTES, BASE64_CHUNK_CHARS, MAX_CHUNKS, millis, messageText, conversationId, mediaKind, attachmentValue, pollValue, preview };
 });
