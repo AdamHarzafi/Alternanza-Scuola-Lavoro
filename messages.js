@@ -27,6 +27,7 @@
     const motions = new Map(), visibilityTargets = new Map(), dialogEpochs = new WeakMap(), dialogDesired = new WeakMap();
     let transitionRequest = 0, actionOriginRect;
     const viewportState = { width:window.innerWidth, baseline:window.innerHeight, height:0, top:0, keyboard:false, scale:window.visualViewport?.scale || 1, followLatest:true };
+    const scrollLayout = { height:0, viewport:0, frame:0, smooth:false, touchY:null };
     let viewportFrame = 0;
     let preferences = new Map(), inboxStates = new Map(), inboxStops = new Map(), inboxTimer;
     const inboxViews = new WeakMap();
@@ -107,7 +108,27 @@
     function person(uid) { return contacts.get(uid) || { name:'Utente non disponibile', role:'', enabled:false }; }
     function nameOf(uid) { return uid === user?.uid ? 'Tu' : person(uid).name; }
     function nearBottom() { return scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 90; }
-    function bottom(animate = false) { scroll.scrollTo({ top:scroll.scrollHeight, behavior:animate && !reduced.matches ? 'smooth' : 'instant' }); $('new-messages-indicator').hidden = true; }
+    function rememberScrollLayout() { scrollLayout.height=scroll.scrollHeight;scrollLayout.viewport=scroll.clientHeight; }
+    function bottom(animate = false) {
+        cancelAnimationFrame(scrollLayout.frame);scrollLayout.frame=0;
+        viewportState.followLatest=true;scrollLayout.smooth=animate&&!reduced.matches;
+        scroll.scrollTo({top:scroll.scrollHeight,behavior:scrollLayout.smooth?'smooth':'instant'});
+        rememberScrollLayout();$('new-messages-indicator').hidden=true;
+    }
+    function pauseFollowing() {
+        viewportState.followLatest=false;scrollLayout.smooth=false;
+        cancelAnimationFrame(scrollLayout.frame);scrollLayout.frame=0;
+    }
+    // A late photo, font, quote or viewport resize changes the layout after the
+    // first snapshot. Keep following the end until the reader scrolls away.
+    function followChangedLayout() {
+        if(scrollLayout.frame||scrollLayout.smooth||!activeId||!viewportState.followLatest||document.hidden||$('reply-thread').open)return;
+        const current=chatVersion,id=activeId;
+        scrollLayout.frame=requestAnimationFrame(()=>{
+            scrollLayout.frame=0;
+            if(current===chatVersion&&id===activeId&&viewportState.followLatest&&!scrollLayout.smooth&&!document.hidden&&!$('reply-thread').open&&scroll.clientHeight>0)bottom();
+        });
+    }
     function status(text = '', error = false) { $('composer-status').textContent = text; $('composer-status').classList.toggle('error', error); }
     function cancelMotion(element) { const running = motions.get(element); if (running) { motions.delete(element); running.cancel(); } }
     function cancelWithin(element) { for (const target of [...motions.keys()]) if (target === element || element.contains(target)) cancelMotion(target); }
@@ -248,6 +269,7 @@
         $('gate-spinner').hidden = !loading; $('messages-enable').hidden = !enable; $('messages-retry').hidden = !retry;
     }
     function clearChat(writeTyping = true) {
+        cancelAnimationFrame(scrollLayout.frame);scrollLayout.frame=0;scrollLayout.smooth=false;scrollLayout.touchY=null;
         interactions.clear();
         for(const player of $('message-list').querySelectorAll('audio,video')){
             player.pause();player.removeAttribute('src');player.load();
@@ -777,7 +799,7 @@
                 element.width=280;element.height=210;
                 element.addEventListener('load',()=>{
                     if(current!==chatVersion || !element.naturalWidth || !element.naturalHeight)return;
-                    const follow=nearBottom(),ratio=element.naturalWidth/element.naturalHeight;
+                    const follow=viewportState.followLatest,ratio=element.naturalWidth/element.naturalHeight;
                     element.width=element.naturalWidth;element.height=element.naturalHeight;
                     bubble.style.setProperty('--photo-native-width',element.naturalWidth+'px');
                     bubble.style.setProperty('--photo-tall-width',420*ratio+'px');
@@ -993,6 +1015,7 @@
     $('poll-form').addEventListener('submit',async event=>{event.preventDefault();const current=chatVersion,cid=activeId,mid=store.newMessageId(activeId),members=conversation()?.members.slice() || [],sender=user;$('send-poll').disabled=true;try{await store.sendPoll(cid,mid,$('poll-question').value,[...document.querySelectorAll('.poll-option-input')].map(e=>e.value),replyTo);window.HarzafiMessagePush?.sent(cid,mid,members,sender).catch(()=>{});if(current!==chatVersion)return;replyTo='';reveal($('reply-preview'),false);await dismiss($('poll-dialog'));bottom();}catch(_){if(current===chatVersion)$('poll-status').textContent='Controlla la domanda e le opzioni: devono essere diverse. Poi riprova.';}finally{$('send-poll').disabled=false;}});
     async function jumpTo(id) {
         if(interactions.hidden().has(id)){status('Questo messaggio è nascosto per te. Puoi mostrarlo dalle informazioni della conversazione.');return;}
+        pauseFollowing();
         const current = chatVersion; let attempts = 0;
         while (!rowNodes.has(id) && hasMore && attempts++ < 8 && current === chatVersion) await loadOlder();
         if (current !== chatVersion) return;
@@ -1002,6 +1025,7 @@
     }
     async function loadOlder() {
         if (!activeId || !hasMore || olderBusy || !oldest) return;
+        pauseFollowing();
         const current = chatVersion, previousHeight = scroll.scrollHeight, previousTop = scroll.scrollTop, cursor = oldest;
         olderBusy = true; $('load-older').disabled = true;
         try {
@@ -1102,9 +1126,25 @@
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && window.matchMedia('(min-width:701px)').matches) { event.preventDefault(); $('message-form').requestSubmit(); } });
     input.addEventListener('blur', () => { stopTyping(); viewport(); });
     input.addEventListener('focus', viewport);
-    scroll.addEventListener('scroll', () => { cancelMessagePress();viewportState.followLatest=nearBottom();if (viewportState.followLatest) { $('new-messages-indicator').hidden = true; scheduleRead(); } }, { passive:true });
+    scroll.addEventListener('scroll', () => {
+        cancelMessagePress();
+        const layoutChanged=scrollLayout.height!==scroll.scrollHeight||scrollLayout.viewport!==scroll.clientHeight;
+        if(viewportState.followLatest&&layoutChanged)followChangedLayout();
+        else if(!scrollLayout.smooth)viewportState.followLatest=nearBottom();
+        if(nearBottom()){scrollLayout.smooth=false;$('new-messages-indicator').hidden=true;scheduleRead();}
+        rememberScrollLayout();
+    }, {passive:true});
+    scroll.addEventListener('wheel',event=>{if(event.deltaY<0)pauseFollowing();else scrollLayout.smooth=false;},{passive:true});
+    scroll.addEventListener('touchstart',event=>{scrollLayout.touchY=event.touches[0]?.clientY??null;scrollLayout.smooth=false;},{passive:true});
+    scroll.addEventListener('touchmove',event=>{const y=event.touches[0]?.clientY;if(y!==undefined&&scrollLayout.touchY!==null&&y>scrollLayout.touchY+1)pauseFollowing();scrollLayout.touchY=y??null;},{passive:true});
+    scroll.addEventListener('touchend',()=>{scrollLayout.touchY=null;},{passive:true});
+    scroll.addEventListener('pointerdown',event=>{if(event.target===scroll&&event.clientX>scroll.getBoundingClientRect().right-16)pauseFollowing();},{passive:true});
+    scroll.addEventListener('keydown',event=>{if(['ArrowUp','PageUp','Home'].includes(event.key)||(event.key===' '&&event.shiftKey))pauseFollowing();});
+    scroll.addEventListener('scrollend',()=>{if(scrollLayout.smooth){scrollLayout.smooth=false;followChangedLayout();}});
+    const conversationLayoutObserver=new ResizeObserver(followChangedLayout);
+    conversationLayoutObserver.observe(scroll);conversationLayoutObserver.observe($('message-list'));
     window.addEventListener('online', () => { connected(); scheduleRead(); }); window.addEventListener('offline', () => { stopTyping(); connected(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) stopTyping(); else { renderConversations(); updateTyping(); scheduleRead(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopTyping(); else { renderConversations(); updateTyping(); scheduleRead(); followChangedLayout(); } });
     function viewport() {
         if (!viewportFrame) viewportFrame=requestAnimationFrame(updateViewport);
     }
