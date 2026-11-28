@@ -1126,6 +1126,8 @@
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && window.matchMedia('(min-width:701px)').matches) { event.preventDefault(); $('message-form').requestSubmit(); } });
     input.addEventListener('blur', () => { stopTyping(); viewport(); });
     input.addEventListener('focus', viewport);
+    document.addEventListener('keydown',event=>{if(event.key==='Tab')document.body.classList.add('messages-keyboard-navigation');});
+    document.addEventListener('pointerdown',()=>document.body.classList.remove('messages-keyboard-navigation'),{capture:true,passive:true});
     scroll.addEventListener('scroll', () => {
         cancelMessagePress();
         const layoutChanged=scrollLayout.height!==scroll.scrollHeight||scrollLayout.viewport!==scroll.clientHeight;

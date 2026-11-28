@@ -4,6 +4,22 @@
     const paths={close:'M12.12 10l4.07-4.06a1.5 1.5 0 1 0-2.11-2.12L10 7.88 5.94 3.81a1.5 1.5 0 1 0-2.12 2.12L7.88 10l-4.07 4.06a1.5 1.5 0 0 0 2.13 2.12L10 12.12l4.06 4.07a1.5 1.5 0 1 0 2.12-2.12Z',trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v8m4-8v8',share:'M8 8H5v13h14V8h-3M12 15V2m-4 4 4-4 4 4',more:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M7 12h.01M12 12h.01M17 12h.01',check:'m5 12 4 4L19 6',smile:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 9h.01M16 9h.01M7 13a5 5 0 0 0 10 0M7 13h10',search:'m16 16 5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'};
     function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',name==='close'?'0 0 20 20':'0 0 24 24');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]);if(name==='close'){svg.setAttribute('fill','currentColor');}else{svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');}svg.append(path);return svg;}
     function button(id,label,kind){const e=make('button',kind||'circle-button');e.id=id;e.type='button';e.setAttribute('aria-label',label);return e;}
+    function reactionGlass(picker,own){
+        const surface=make('div','reaction-glass-surface');surface.setAttribute('aria-hidden','true');
+        const outline=document.createElementNS('http://www.w3.org/2000/svg','svg'),edge=document.createElementNS(outline.namespaceURI,'path');outline.setAttribute('preserveAspectRatio','none');outline.append(edge);surface.append(outline);picker.prepend(surface);
+        let frame=0;
+        function draw(){
+            frame=0;const width=picker.clientWidth;if(!width)return;
+            const x=Math.max(66,Math.min(width-66,width*(own ? .4 : .32))),right=width-.5;
+            let shape=`M32 .5H${width-32}A31.5 31.5 0 0 1 ${right} 32A31.5 31.5 0 0 1 ${width-32} 63.5H${x+29}C${x+22} 63.5 ${x+18} 64 ${x+21} 71`;
+            shape+=own?`C${x+28} 87 ${x+15} 102 ${x-2} 101C${x-5} 102 ${x-5} 107 ${x-9} 108C${x-17} 112 ${x-23} 101 ${x-14} 96C${x-20} 94 ${x-26} 83 ${x-21} 71`:`C${x+26} 83 ${x+20} 94 ${x+14} 96C${x+23} 101 ${x+17} 112 ${x+9} 108C${x+5} 107 ${x+5} 102 ${x+2} 101C${x-15} 102 ${x-28} 87 ${x-21} 71`;
+            shape+=`C${x-18} 64 ${x-22} 63.5 ${x-29} 63.5H32A31.5 31.5 0 0 1 .5 32A31.5 31.5 0 0 1 32 .5Z`;
+            const dot=x+(own?-25:25);shape+=`M${dot-3.5} 117a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z`;
+            surface.style.clipPath=`path('${shape}')`;edge.setAttribute('d',shape);outline.setAttribute('viewBox',`0 0 ${width} 122`);picker.style.setProperty('--reaction-more-x',x+'px');
+        }
+        const resize=new ResizeObserver(()=>{if(!frame)frame=requestAnimationFrame(draw);});resize.observe(picker);draw();
+        return{destroy(){resize.disconnect();cancelAnimationFrame(frame);surface.remove();}};
+    }
     function install(){
         const sheet=$('message-actions').querySelector('.message-action-sheet'),panel=make('section','reaction-emoji-panel');panel.id='reaction-emoji-picker';panel.hidden=true;panel.setAttribute('aria-label','Scegli una reazione');
         const heading=make('div','emoji-picker-heading'),title=make('h3','','Scegli una reazione'),close=button('emoji-picker-close','Chiudi selettore emoji');close.append(icon('close'));heading.append(title,close);
@@ -28,7 +44,7 @@
     }
     install();
     function create({context,dismiss,openDialog,positionActions,renderMessages,nameOf,previewText,status}){
-        let reactionMessage, reactionVersion=0, busy=false, selection=false, selected=new Set(), category='faces',limit=160,undoIds=[],selectionVersion=0,markerFrame=0,pickerMode='reaction';
+        let reactionMessage, reactionVersion=0, busy=false, selection=false, selected=new Set(), category='faces',limit=160,undoIds=[],selectionVersion=0,markerFrame=0,pickerMode='reaction',reactionSurface;
         const translation=window.HarzafiTranslationUI.create({context,current:c=>current(c),dismiss,openDialog});
         const current=c=>{const now=context();return c.cid===now.cid&&c.chatVersion===now.chatVersion&&c.user?.uid===now.user?.uid;};
         const hidden=()=>new Set(context().preferences?.hiddenMessageIds || []);
@@ -46,10 +62,11 @@
             ++reactionVersion;reactionMessage=message;pickerMode='reaction';busy=false;$('message-actions').removeAttribute('aria-busy');$('message-actions').classList.remove('emoji-picker-open','sticker-picker-open');$('reaction-emoji-picker').hidden=true;$('message-actions').querySelector('.action-menu').hidden=false;
             $('remove-sticker-action').disabled=false;$('remove-sticker-action').hidden=!message.stickers?.[context().user?.uid];$('translate-message-action').disabled=!String(message.text||message.transcript||'').trim();
             const picker=$('reaction-picker'),strip=make('div','reaction-picker-scroll');strip.setAttribute('aria-label','Scorri le reazioni');strip.tabIndex=0;
-            const labels=['Cuore','Mi piace','Non mi piace','Risata','Punto esclamativo','Domanda'];const extras=['🩷','😊','🥰','🤣','😮','😢','🔥','👏','🎉','🤔','🙏','💙','👌','💯','🤝','😎','😍','✅','👀','✨'];
-            for(const [i,emoji]of context().model.REACTIONS.entries())strip.append(pickerButton(emoji,labels[i]));for(const emoji of extras)if(!context().model.REACTIONS.includes(emoji))strip.append(pickerButton(emoji));
+            const labels=['Cuore','Mi piace','Non mi piace','Risata','Punto esclamativo','Domanda'],extras=['🩷','😊','🥰','🤣','😮','😢','🔥','👏','🎉','🤔','🙏','💙','👌','💯','🤝','😎','😍','✅','👀','✨'];
+            const choices=[...new Set(['🩷','👍','👎','😂','‼️','❓','😊','🤣',...context().model.REACTIONS,...extras])];
+            for(const emoji of choices){const choice=pickerButton(emoji,labels[context().model.REACTIONS.indexOf(emoji)]);if(emoji==='😂'){const laugh=make('span','tapback-laugh');laugh.setAttribute('aria-hidden','true');laugh.append(make('span','','AH'),make('span','','AH'));choice.replaceChildren(laugh);}strip.append(choice);}
             strip.addEventListener('wheel',event=>{if(Math.abs(event.deltaY)>Math.abs(event.deltaX)&&strip.scrollWidth>strip.clientWidth){strip.scrollLeft+=event.deltaY;event.preventDefault();}},{passive:false});
-            const more=button('reaction-more','Scegli altre emoji','reaction-more');more.append(icon('smile'));more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls','reaction-emoji-picker');more.addEventListener('click',()=>{pickerMode='reaction';showPicker(true);});picker.replaceChildren(strip,more);
+            const more=button('reaction-more','Scegli altre emoji','reaction-more'),image=make('img','reaction-more-icon');image.src='IMMAGINI/BOTTONE%20EMOJI.svg';image.alt='';image.width=image.height=27;image.decoding='async';image.draggable=false;more.append(image);more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls','reaction-emoji-picker');more.addEventListener('click',()=>{pickerMode='reaction';showPicker(true);});reactionSurface?.destroy();picker.replaceChildren(strip,more);reactionSurface=reactionGlass(picker,message.senderUid===context().user?.uid);
         }
         function catalog(){
             const normalize=value=>String(value).toLocaleLowerCase('it').normalize('NFD').replace(/[\u0300-\u036f]/g,''),query=normalize($('emoji-picker-search').value.trim()),all=window.HarzafiEmoji?.catalog || [];
@@ -117,7 +134,7 @@
         function preferencesChanged(){const concealed=hidden();if(selection){for(const id of selected)if(concealed.has(id))selected.delete(id);updateSelection();}const count=concealed.size;$('restore-hidden-messages').hidden=!count;$('restore-hidden-messages').textContent=count?`Mostra i messaggi nascosti (${count})`:'Mostra i messaggi nascosti';}
         $('active-conversation').addEventListener('pointerdown',()=>{if(selection)$('active-conversation').dataset.selectionInputMode='pointer';});
         document.addEventListener('keydown',event=>{if(event.key==='Tab'&&selection)$('active-conversation').dataset.selectionInputMode='keyboard';if(event.key==='Escape'&&selection&&!document.querySelector('dialog[open]')){event.preventDefault();exitSelection();}});
-        function clear(){translation.clear();++reactionVersion;reactionMessage=null;busy=false;undoIds=[];exitSelection();$('reaction-emoji-picker').hidden=true;$('message-actions').classList.remove('emoji-picker-open');$('message-actions').querySelector('.action-menu').hidden=false;$('message-selection-notice').hidden=true;$('selection-undo').disabled=false;$('confirm-hide-selected').disabled=false;}
+        function clear(){reactionSurface?.destroy();reactionSurface=null;translation.clear();++reactionVersion;reactionMessage=null;busy=false;undoIds=[];exitSelection();$('reaction-emoji-picker').hidden=true;$('message-actions').classList.remove('emoji-picker-open');$('message-actions').querySelector('.action-menu').hidden=false;$('message-selection-notice').hidden=true;$('selection-undo').disabled=false;$('confirm-hide-selected').disabled=false;}
         return{openReactions,applyRow,preferencesChanged,clear,hidden,toggleSelection,selectionActive:()=>selection,handleCancel(){if(!$('reaction-emoji-picker').hidden){showPicker(false);return true;}return false;}};
     }
     window.HarzafiMessageInteractions={create};
