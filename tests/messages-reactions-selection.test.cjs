@@ -39,3 +39,10 @@ test('Selection limits, malformed paths and a failed server write never report h
  const failure=Object.assign(new Error('offline'),{code:'unavailable'}),denied=model.create({...f.db,runTransaction:async()=>{throw failure;}},{uid:'a'},()=>123);
  await assert.rejects(denied.setMessagesHidden('chat',['one']),failure);
 });
+
+test('Sticker attachment is idempotent and removal preserves peers, text and reactions',async()=>{
+ const path='conversations/chat/messages/message',f=database([[path,{text:'Originale',senderUid:'b',reactions:{b:'👍'},stickers:{b:'🚀'}}]]),store=model.create(f.db,{uid:'a'},()=>123);
+ await store.setSticker('chat','message','🥰');await store.setSticker('chat','message','🥰');assert.deepEqual(f.data.get(path).stickers,{b:'🚀',a:'🥰'});
+ await store.setSticker('chat','message',null);assert.deepEqual(f.data.get(path),{text:'Originale',senderUid:'b',reactions:{b:'👍'},stickers:{b:'🚀'}});
+ await assert.rejects(store.setSticker('chat','message','text'),{code:'invalid-reaction'});await assert.rejects(store.setSticker('chat','missing','🥰'),{code:'message-unavailable'});
+});
