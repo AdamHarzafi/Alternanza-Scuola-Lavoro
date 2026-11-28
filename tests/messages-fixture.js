@@ -59,6 +59,16 @@ module.exports = function (options = {}) {
             inboxState:(id,receive,fail)=>listen('states',id,receive,fail),
             settings:(receive,fail)=>listen('settings',uid,receive,fail),
             saveConversationSettings:async(id,patch)=>{if(patch.background&&!window.HarzafiMessages.BACKGROUNDS.includes(patch.background))throw new Error('invalid-preferences');if(!preferences.has(uid))preferences.set(uid,new Map());const map=preferences.get(uid);map.set(id,{...map.get(id),...patch,updatedAt:ts(Date.now())});emit('settings',uid);},
+            setMessagesHidden:async(id,ids,hidden=true)=>{
+                if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length||ids.some(value=>typeof value!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(value)))throw Object.assign(new Error('invalid-message-selection'),{code:'invalid-message-selection'});
+                const delay=state.hideDelay||0;if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+                if(state.failNextHide){state.failNextHide=false;throw Object.assign(new Error('network'),{code:'unavailable'});}
+                if(!preferences.has(uid))preferences.set(uid,new Map());const map=preferences.get(uid),saved=map.get(id)||{},next=new Set(saved.hiddenMessageIds||[]);
+                for(const messageId of ids)if(hidden)next.add(messageId);else next.delete(messageId);
+                if(next.size>500)throw Object.assign(new Error('hidden-messages-limit'),{code:'hidden-messages-limit'});
+                const values=[...next];map.set(id,{...saved,hiddenMessageIds:values,updatedAt:ts(Date.now())});
+                (state.hiddenWrites||=[]).push({uid,id,ids:ids.slice(),hidden});emit('settings',uid);return values;
+            },
             state:async(id,patch)=>{state.typed.push({id,uid,patch});if(!states.has(id))states.set(id,new Map());const map=states.get(id);map.set(uid,{...map.get(uid),...patch,updatedAt:ts(Date.now())});if(patch.readAt){if(!preferences.has(uid))preferences.set(uid,new Map());const own=preferences.get(uid);own.set(id,{...own.get(id),readAt:patch.readAt,updatedAt:ts(Date.now())});emit('settings',uid);}emit('states',id);},
             authorizeMedia:async conversationId=>({uid,conversationId,role:people.get(uid).role,expiresAt:ts(Date.now()+240000)}),
             older:async(id,cursor)=>({docs:[...rows.get(id)].map(([id,v])=>doc(id,v)).sort((a,b)=>b.data().createdAt.toMillis()-a.data().createdAt.toMillis()).filter(d=>d.data().createdAt.toMillis()<cursor.data().createdAt.toMillis()).slice(0,50)}),

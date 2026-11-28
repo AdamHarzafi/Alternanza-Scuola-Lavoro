@@ -17,7 +17,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),{createSer
   assert.equal(await page.locator('#message-input').inputValue(),draft);
   assert.equal(await page.locator('.composer-emoji-mirror .apple-emoji').count(),2,'A family and skin tone remain whole emoji');
   assert.equal(await page.locator('.composer-emoji-mirror').getAttribute('aria-hidden'),'true');
-  assert.match(await page.locator('.composer-emoji-mirror .apple-emoji-art').first().evaluate(e=>getComputedStyle(e).backgroundImage),/emoji-apple-16.webp/);
+  assert.match(await page.locator('.composer-emoji-mirror .apple-emoji-art').first().evaluate(e=>getComputedStyle(e).backgroundImage),/emoji-apple-16-64\.webp/);
   async function picker(){await page.locator('#attach-message').click();await page.locator('#choose-text-effects').click();await page.locator('#text-effects-dialog').waitFor({state:'visible'});}
   await picker();assert.equal(await page.locator('.effect-choice').count(),8);
   for(const name of ['big','small','shake','nod','explode','ripple','bloom','jitter']){
