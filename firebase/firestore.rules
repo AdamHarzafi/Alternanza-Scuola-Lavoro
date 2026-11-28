@@ -401,6 +401,14 @@ service cloud.firestore {
             && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([request.auth.uid])
             && (!request.resource.data.reactions.keys().hasAny([request.auth.uid]) || validReactionEmoji(request.resource.data.reactions[request.auth.uid]));
         }
+        function validSticker() {
+          let stickers = request.resource.data.get('stickers', {});
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stickers'])
+            && stickers is map
+            && stickers.keys().hasOnly(get(/databases/$(database)/documents/conversations/$(conversationId)).data.members)
+            && stickers.diff(resource.data.get('stickers', {})).affectedKeys().hasOnly([request.auth.uid])
+            && (!stickers.keys().hasAny([request.auth.uid]) || validReactionEmoji(stickers[request.auth.uid]));
+        }
         function validEdit() {
           return resource.data.senderUid == request.auth.uid && resource.data.get('type', 'text') != 'poll'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt', 'textEffect'])
@@ -425,7 +433,7 @@ service cloud.firestore {
             && d.transcribedAt == request.time;
         }
         allow create: if member() && writableConversation() && validMessage();
-        allow update: if member() && writableConversation() && (validReaction() || validEdit() || validVote() || validTranscript());
+        allow update: if member() && writableConversation() && (validReaction() || validSticker() || validEdit() || validVote() || validTranscript());
         allow delete: if false;
       }
       match /states/{uid} {

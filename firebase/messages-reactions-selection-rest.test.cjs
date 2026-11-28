@@ -24,6 +24,13 @@ test('Emoji reactions and hidden-message preferences preserve membership, owners
  assert.equal((await commit([patch(message,{reactions:{[a]:'🥰',[b]:'👎'}})],a)).status,403,'Another participant’s reaction is immutable');
  assert.equal((await commit([patch(message,{reactions:{[b]:'👍',[outsider]:'🥰'}})],outsider)).status,403,'An outsider cannot react');
  assert.equal((await commit([patch(message,{reactions:{[b]:'👍'}})],a)).status,200,'Own reaction can be removed');
+ assert.equal((await commit([patch(message,{stickers:{[a]:'👩🏽‍💻'}})],a)).status,200,'Can attach own emoji sticker to a received message');
+ assert.equal((await commit([patch(message,{stickers:{[a]:'👩🏽‍💻',[b]:'🚀'}})],b)).status,200,'Peer can attach their own sticker');
+ assert.equal((await request('/'+message,null,b)).body.fields.stickers.mapValue.fields[a].stringValue,'👩🏽‍💻','Recipient sees attached sticker');
+ for(const stickers of [{[a]:'👩🏽‍💻',[b]:'❌'},{[a]:'👩🏽‍💻'},{[a]:'text',[b]:'🚀'},{[a]:'😀😀',[b]:'🚀'},{[a]:'❤️',[b]:'🚀',[outsider]:'👍'}])assert.equal((await commit([patch(message,{stickers})],a)).status,403,'Cannot alter peer stickers, insert text or outsiders');
+ assert.equal((await commit([patch(message,{stickers:{[a]:'👍'}})],outsider)).status,403,'Outsiders cannot attach stickers');
+ assert.equal((await commit([patch(message,{stickers:{[b]:'🚀'}})],a)).status,200,'Can remove only own sticker');
+ assert.equal((await commit([patch(message,{stickers:{[b]:'🚀'},text:'Changed'})],a)).status,403,'Sticker update cannot change message text');
  assert.equal((await commit([patch(prefs,{hiddenMessageIds:['m1','m2']},['updatedAt'])],a)).status,200,'Hide only in own preferences');
  assert.equal((await request('/'+prefs,null,b)).status,403,'Hidden IDs are not visible to a peer');
  assert.equal((await commit([patch(prefs,{hiddenMessageIds:[]},['updatedAt'])],b)).status,403,'A peer cannot restore or change another user’s selection');
