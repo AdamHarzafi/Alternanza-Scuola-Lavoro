@@ -566,9 +566,18 @@ body.messages-mobile-chat.messages-compact-view .conversation-name-glass strong{
 
 /* Keep the lifted message and its actions close to the pressed bubble. */
 #message-actions{position:fixed;inset:auto;margin:0;max-height:calc(var(--messages-height,100dvh) - 24px)}
-#message-actions::backdrop{background:rgba(29,29,31,.22);backdrop-filter:blur(2px) saturate(.92);-webkit-backdrop-filter:blur(2px) saturate(.92)}
+#message-actions[open]{animation:none}
+#message-actions::backdrop{background:rgba(29,29,31,.22);backdrop-filter:blur(2px) saturate(.92);-webkit-backdrop-filter:blur(2px) saturate(.92);transition:background-color .28s ease,backdrop-filter .28s ease,-webkit-backdrop-filter .28s ease}
+#message-actions.message-context-revealing::backdrop,#message-actions.message-context-closing::backdrop{background:transparent;backdrop-filter:blur(0) saturate(1);-webkit-backdrop-filter:blur(0) saturate(1)}
+#message-actions .message-action-sheet{max-width:none}
+#message-actions .reaction-picker,#message-actions #reaction-emoji-picker{max-width:460px;align-self:flex-start}
+#message-actions:has(.message-context-preview.own) .reaction-picker,#message-actions:has(.message-context-preview.own) #reaction-emoji-picker{align-self:flex-end}
+#message-actions #action-message-text{box-sizing:border-box;flex-shrink:0;min-width:0;max-width:none;margin-inline:0;overflow-x:hidden;scrollbar-width:none}
+#message-actions #action-message-text.own{margin-right:0}
+#message-actions .message-preview-content{width:100%;white-space:inherit}
 #message-actions .action-menu{width:min(264px,calc(100% - 8px));align-self:flex-start;margin-left:3px}
 #message-actions:has(.message-context-preview.own) .action-menu{align-self:flex-end;margin-left:auto;margin-right:3px}
 #message-actions.message-actions-constrained.message-context-animating{overflow:auto}
 #message-actions #action-message-text.own{align-self:flex-end;margin-left:auto;margin-right:3px}
 #message-actions[data-input-mode=pointer] button:focus-visible{outline:none!important;outline-offset:0!important}
+@media(prefers-reduced-motion:reduce){#message-actions::backdrop{transition:none}}

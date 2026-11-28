@@ -14,7 +14,8 @@
     const notice=make('p','dialog-note translation-notice');notice.id='translation-notice';notice.setAttribute('role','status');dialog.append(heading,original,fields,note,progress,result,buttons,notice);document.body.append(dialog);
     function create({context,current,dismiss,openDialog}){
         let controller,version=0,session,text='';
-        function stop(){++version;controller?.abort();controller=null;progress.hidden=true;cancel.hidden=true;run.disabled=false;run.textContent='Traduci';for(const select of fields.querySelectorAll('select'))select.disabled=false;}
+        function abort(){++version;controller?.abort();controller=null;}
+        function stop(){abort();progress.hidden=true;cancel.hidden=true;run.disabled=false;run.textContent='Traduci';for(const select of fields.querySelectorAll('select'))select.disabled=false;}
         const valid=(c,v)=>v===version&&current(c)&&dialog.open;
         async function open(message){
             const c=context(),v=++version;if(!message)return;const value=String(message.text||message.transcript||'').trim();if(!value)return;
@@ -36,7 +37,7 @@
         for(const s of fields.querySelectorAll('select'))s.addEventListener('change',()=>{result.hidden=copy.hidden=true;notice.textContent='';});
         dialog.addEventListener('close',stop);
         // Stop inference immediately on dismissal, including its exit animation.
-        close.addEventListener('click',stop);dialog.addEventListener('cancel',stop);dialog.addEventListener('click',e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))stop();});
+        close.addEventListener('click',abort);dialog.addEventListener('cancel',abort);dialog.addEventListener('click',e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))abort();});
         return{open,clear(){stop();session=null;text='';original.textContent='';$('translation-text').textContent='';result.hidden=copy.hidden=true;notice.textContent='';}};
     }
     window.HarzafiTranslationUI={create};

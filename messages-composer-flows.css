@@ -36,7 +36,7 @@
 .messages-page .reply-focus #new-messages-indicator{visibility:hidden;}
 .reply-focus-history:focus-visible{outline:none!important;}
 .messages-keyboard-navigation .reply-focus-history:focus-visible{outline:2px solid #007aff!important;outline-offset:-2px!important;}
-#message-actions .action-menu.has-message-tools{padding:12px;border-radius:32px;background:rgba(248,249,252,.57);backdrop-filter:blur(26px) saturate(1.6);-webkit-backdrop-filter:blur(26px) saturate(1.6);}
+#message-actions .action-menu.has-message-tools{padding:12px;border:0;border-radius:32px;background:var(--message-glass-fill);box-shadow:var(--message-glass-shadow);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);}
 #message-actions .action-menu.has-message-tools .action-row{padding:12px 11px;min-height:49px;border-radius:18px;gap:14px;font-size:17px;font-weight:550;letter-spacing:-.2px;}
 #message-actions .action-menu.has-message-tools .action-row:hover{background:rgba(118,118,128,.15);}
 #message-actions .action-menu.has-message-tools .action-row:active{background:rgba(118,118,128,.25);transform:scale(.98);}

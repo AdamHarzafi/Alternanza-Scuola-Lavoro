@@ -25,7 +25,7 @@
     const effects = window.HarzafiTextEffects, syncEmojiDraft = window.HarzafiEmoji?.mirror(input) || (()=>{});
     let draftEffect = null, draftEffectAll = false, draftText = '', effectSelection = null;
     const motions = new Map(), visibilityTargets = new Map(), dialogEpochs = new WeakMap(), dialogDesired = new WeakMap();
-    let transitionRequest = 0, actionOriginRect;
+    let transitionRequest = 0, actionOriginRect, actionPreviewLayout,actionBackdropFrame=0;
     const viewportState = { width:window.innerWidth, baseline:window.innerHeight, height:0, top:0, keyboard:false, scale:window.visualViewport?.scale || 1, followLatest:true };
     const scrollLayout = { height:0, viewport:0, frame:0, smooth:false, touchY:null };
     let viewportFrame = 0;
@@ -196,33 +196,49 @@
         if (current) motions.delete(dialog);
         return current && finished;
     }
-    function positionMessageActions() {
+    function positionMessageActions(previous) {
         const dialog=$('message-actions');if(!dialog.open)return;
         const preview=$('action-message-text'),visual=window.visualViewport;
         const left=visual?.offsetLeft || 0,top=visual?.offsetTop || 0;
         const width=visual?.width || innerWidth,height=visual?.height || innerHeight,edge=12;
+        // The sheet may be wider than its tools. Never reflow a desktop bubble
+        // to fit the narrow action menu, or change the text's metrics on lift.
+        const available=Math.max(1,width-edge*2),insets=24;
+        dialog.style.width=Math.min(available,Math.max(480,(actionPreviewLayout?.width||0)+insets))+'px';
+        if(actionPreviewLayout)preview.style.width=Math.min(actionPreviewLayout.width,Math.max(1,available-insets))+'px';
         const source=rowNodes.get(actionId)?.querySelector('.message-bubble')?.getBoundingClientRect() || actionOriginRect;
         const x=source?(preview.classList.contains('own')?source.right-preview.offsetLeft-preview.offsetWidth:source.left-preview.offsetLeft):left+(width-dialog.offsetWidth)/2;
         const y=source?source.top-preview.offsetTop:top+(height-dialog.offsetHeight)/2;
         dialog.style.left=Math.max(left+edge,Math.min(x,left+width-dialog.offsetWidth-edge))+'px';
         dialog.style.top=Math.max(top+edge,Math.min(y,top+height-dialog.offsetHeight-edge))+'px';
         dialog.classList.toggle('message-actions-constrained',dialog.scrollHeight>dialog.clientHeight+1);
+        if(Array.isArray(previous)&&!reduced.matches){
+            const moves=previous.filter(([element])=>element.isConnected&&element.getClientRects().length).map(([element,before])=>{cancelMotion(element);return [element,before,element.getBoundingClientRect()];});
+            for(const [element,before,after]of moves){const dx=before.left-after.left,dy=before.top-after.top;if(Math.abs(dx)+Math.abs(dy)<.5)continue;const animation=element.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'translate(0,0)'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});motions.set(element,animation);animation.finished.catch(()=>{}).finally(()=>{if(motions.get(element)===animation)motions.delete(element);});}
+        }
     }
     async function messageActionsMotion(entering) {
-        const dialog=$('message-actions'),preview=$('action-message-text');cancelWithin(dialog);
-        if(reduced.matches||!preview.animate){dialog.classList.remove('message-context-animating');return true;}
+        const dialog=$('message-actions'),preview=$('action-message-text');
+        const interrupted=motions.has(preview),currentStyle=interrupted?getComputedStyle(preview):null;
+        const currentFrame=currentStyle?{opacity:currentStyle.opacity,transform:currentStyle.transform==='none'?'translate(0,0) scale(1)':currentStyle.transform}:null;
+        cancelWithin(dialog);cancelAnimationFrame(actionBackdropFrame);actionBackdropFrame=0;
+        if(reduced.matches||!preview.animate){dialog.classList.remove('message-context-animating','message-context-revealing','message-context-closing');return true;}
         dialog.classList.add('message-context-animating');
         const target=preview.getBoundingClientRect(),source=entering?actionOriginRect:rowNodes.get(actionId)?.querySelector('.message-bubble')?.getBoundingClientRect();
         const visible=source&&source.width>0&&source.height>0&&source.bottom>0&&source.top<window.innerHeight;
-        const transform=visible?`translate(${source.left+source.width/2-target.left-target.width/2}px,${source.top+source.height/2-target.top-target.height/2}px) scale(${source.width/target.width},${source.height/target.height})`:'scale(.94)';
+        const transform=visible?`translate(${source.left-target.left}px,${source.top-target.top}px) scale(1)`:'translate(0,6px) scale(.98)';
         const frames=[{opacity:visible?1:0,transform},{opacity:1,transform:'translate(0,0) scale(1)'}];
-        const animation=preview.animate(entering?frames:[...frames].reverse(),{duration:entering?320:230,easing:entering?'cubic-bezier(.2,.8,.2,1)':'cubic-bezier(.4,0,.2,1)'});motions.set(preview,animation);
-        for(const [index,element]of [dialog.querySelector('.dialog-heading'),$('reaction-picker'),dialog.querySelector('.action-menu')].entries())motion(element,'accessory',entering,{duration:entering?240:170,delay:entering?60+index*35:0,fill:'backwards'});
+        const flight=entering?frames:[...frames].reverse();if(currentFrame)flight[0]=currentFrame;
+        dialog.classList.toggle('message-context-closing',!entering);
+        if(entering){getComputedStyle(dialog,'::backdrop').backdropFilter;actionBackdropFrame=requestAnimationFrame(()=>{actionBackdropFrame=0;if(dialog.open&&dialogDesired.get(dialog))dialog.classList.remove('message-context-revealing');});}
+        else dialog.classList.remove('message-context-revealing');
+        const animation=preview.animate(flight,{duration:entering?330:280,easing:entering?'cubic-bezier(.2,.8,.2,1)':'cubic-bezier(.4,0,.2,1)'});motions.set(preview,animation);
+        for(const [index,element]of [dialog.querySelector('.dialog-heading'),$('reaction-picker'),dialog.querySelector('.action-menu')].entries())motion(element,'accessory',entering,{duration:entering?260:230,delay:entering?40+index*30:0,fill:'backwards'});
         let finished=true;await animation.finished.catch(()=>{finished=false;});const current=motions.get(preview)===animation;if(current){motions.delete(preview);dialog.classList.remove('message-context-animating');}return current&&finished;
     }
     function openDialog(dialog) {
         dialogEpochs.set(dialog, (dialogEpochs.get(dialog) || 0) + 1); dialogDesired.set(dialog, true);
-        if (!dialog.open) dialog.showModal();
+        if (!dialog.open) {if(dialog.id==='message-actions'&&!reduced.matches)dialog.classList.add('message-context-revealing');dialog.showModal();}
         if (dialog.id === 'composer-menu') {
             $('attach-message').setAttribute('aria-expanded', 'true');
             composerMenuMotion(true);
@@ -243,7 +259,7 @@
             if (dialog.id === 'composer-menu' && !dialog.open) {
                 cancelWithin(dialog); $('attach-message').setAttribute('aria-expanded', 'false');
             }
-            if(dialog.id==='message-actions'&&!dialog.open){cancelWithin(dialog);dialog.classList.remove('message-context-animating');$('action-message-text').replaceChildren();actionOriginRect=null;}
+            if(dialog.id==='message-actions'&&!dialog.open){cancelWithin(dialog);cancelAnimationFrame(actionBackdropFrame);actionBackdropFrame=0;dialog.classList.remove('message-context-animating','message-context-revealing','message-context-closing');$('action-message-text').replaceChildren();actionOriginRect=actionPreviewLayout=null;}
         });
         dialog.addEventListener('cancel', event => { event.preventDefault(); if(dialog.id==='message-actions'&&interactions.handleCancel())return;dismiss(dialog); });
         dialog.addEventListener('click', event => { if (event.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dismiss(dialog); });
@@ -579,9 +595,11 @@
         const sourceStyle=source?getComputedStyle(source):null;
         actionId = id; preview.replaceChildren(); $('action-status').textContent = '';
         preview.setAttribute('aria-label','Messaggio selezionato: '+(message.text||previewText(message)));
-        preview.style.setProperty('--context-font-size',Math.min(21,(parseFloat(sourceStyle?.fontSize)||16)*1.15)+'px');
+        actionPreviewLayout=actionOriginRect?{width:actionOriginRect.width,height:actionOriginRect.height}:null;
+        if(sourceStyle)for(const property of ['fontFamily','fontSize','fontWeight','fontStyle','fontStretch','fontVariant','lineHeight','letterSpacing','wordSpacing','textAlign','textIndent','textTransform','whiteSpace','wordBreak','overflowWrap','direction','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopLeftRadius','borderTopRightRadius','borderBottomLeftRadius','borderBottomRightRadius'])preview.style[property]=sourceStyle[property];
+        preview.style.setProperty('--context-font-size',sourceStyle?.fontSize||'16px');
         preview.style.setProperty('--context-background',sourceStyle?.backgroundColor||(message.senderUid===user.uid?'#008aff':'#e9e9eb'));preview.style.setProperty('--context-foreground',sourceStyle?.color||(message.senderUid===user.uid?'#fff':'#1d1d1f'));
-        preview.style.minWidth=actionOriginRect?Math.min(actionOriginRect.width*1.08,Math.max(0,window.innerWidth-64),436)+'px':'';
+        preview.style.width=actionOriginRect?actionOriginRect.width+'px':'';
         preview.classList.toggle('has-media',!!message.attachment);
         if(source){const content=node('div','message-preview-content'),clone=source.cloneNode(true);content.inert=true;for(const element of clone.querySelectorAll('[id]'))element.removeAttribute('id');for(const element of clone.querySelectorAll('audio'))element.remove();for(const element of clone.querySelectorAll('video'))element.replaceWith(node('span','',previewText(message)));for(const element of clone.querySelectorAll('button,input,select,textarea'))element.disabled=true;for(const element of clone.querySelectorAll('a'))element.removeAttribute('href');content.append(...clone.childNodes);preview.append(content);}
         else preview.textContent=message.text||previewText(message);
