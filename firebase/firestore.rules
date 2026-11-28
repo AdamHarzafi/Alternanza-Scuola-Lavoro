@@ -179,15 +179,30 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.members
         && get(/databases/$(database)/documents/conversations/$(conversationId)).data.get('deletedAt', null) == null;
     }
+    // Unicode emoji components mirror reactionEmoji in messages-store.js.
+    // Accept one bounded sequence; ordinary text, markup and adjacent emoji do not match.
+    function validReactionEmoji(value) {
+      let base = "[©®‼⁉™ℹ↔-↙↩-↪⌚-⌛⌨⏏⏩-⏳⏸-⏺Ⓜ▪-▫▶◀◻-◾☀-☄☎☑☔-☕☘☝☠☢-☣☦☪☮-☯☸-☺♀♂♈-♓♟-♠♣♥-♦♨♻♾-♿⚒-⚗⚙⚛-⚜⚠-⚡⚧⚪-⚫⚰-⚱⚽-⚾⛄-⛅⛈⛎-⛏⛑⛓-⛔⛩-⛪⛰-⛵⛷-⛺⛽✂✅✈-✍✏✒✔✖✝✡✨✳-✴❄❇❌❎❓-❕❗❣-❤➕-➗➡➰➿⤴-⤵⬅-⬇⬛-⬜⭐⭕〰〽㊗㊙🀄🃏🅰-🅱🅾-🅿🆎🆑-🆚🈁-🈂🈚🈯🈲-🈺🉐-🉑🌀-🌡🌤-🎓🎖-🎗🎙-🎛🎞-🏰🏳-🏵🏷-🏺🐀-📽📿-🔽🕉-🕎🕐-🕧🕯-🕰🕳-🕺🖇🖊-🖍🖐🖕-🖖🖤-🖥🖨🖱-🖲🖼🗂-🗄🗑-🗓🗜-🗞🗡🗣🗨🗯🗳🗺-🙏🚀-🛅🛋-🛒🛕-🛘🛜-🛥🛩🛫-🛬🛰🛳-🛼🟠-🟫🟰🤌-🤺🤼-🥅🥇-🧿🩰-🩼🪀-🪊🪎-🫆🫈🫍-🫜🫟-🫪🫯-🫸]";
+      let toned = "[☝⛹✊-✍🎅🏂-🏄🏇🏊-🏌👂-👃👆-👐👦-👸👼💁-💃💅-💇💏💑💪🕴-🕵🕺🖐🖕-🖖🙅-🙇🙋-🙏🚣🚴-🚶🛀🛌🤌🤏🤘-🤟🤦🤰-🤹🤼-🤾🥷🦵-🦶🦸-🦹🦻🧍-🧏🧑-🧝🫃-🫅🫰-🫸]️?[🏻-🏿]";
+      let component = '(?:' + base + '\\x{fe0f}?|' + toned + ')';
+      return value is string && value.size() > 0 && value.size() <= 64
+        && value.matches('^(?:[\\x{1f1e6}-\\x{1f1ff}]{2}|[#*0-9]\\x{fe0f}?\\x{20e3}|\\x{1f3f4}[\\x{e0061}-\\x{e007a}]{2,8}\\x{e007f}|' + component + '(?:\\x{200d}' + component + '){0,7})$');
+    }
+    function validHiddenMessageIds(ids) {
+      return ids is list && ids.size() <= 500 && ids.toSet().size() == ids.size()
+        && (ids.size() == 0 || (ids.join('|').matches('^[A-Za-z0-9_-]{1,100}(\\|[A-Za-z0-9_-]{1,100})*$')
+          && ids.join('|').split('\\|') == ids));
+    }
     match /messaging_preferences/{uid}/conversations/{conversationId} {
       allow get, list: if isRealUser() && request.auth.uid == uid;
       allow create, update: if messagingMember(conversationId) && request.auth.uid == uid
         && request.resource.data.keys().hasAll(['updatedAt'])
-        && request.resource.data.keys().hasOnly(['muted', 'background', 'readAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['muted', 'background', 'readAt', 'hiddenMessageIds', 'updatedAt'])
         && request.resource.data.updatedAt == request.time
         && (!request.resource.data.keys().hasAny(['muted']) || request.resource.data.muted is bool)
         && (!request.resource.data.keys().hasAny(['background']) || request.resource.data.background in ['default', 'paper', 'sky', 'mint', 'rose'])
-        && (!request.resource.data.keys().hasAny(['readAt']) || (request.resource.data.readAt is timestamp && request.resource.data.readAt <= request.time));
+        && (!request.resource.data.keys().hasAny(['readAt']) || (request.resource.data.readAt is timestamp && request.resource.data.readAt <= request.time))
+        && validHiddenMessageIds(request.resource.data.get('hiddenMessageIds', []));
       allow delete: if isRealUser() && request.auth.uid == uid;
     }
     // Short grants prove immutable conversation membership; Storage rechecks the live role document.
@@ -384,7 +399,7 @@ service cloud.firestore {
             && request.resource.data.reactions is map
             && request.resource.data.reactions.keys().hasOnly(get(/databases/$(database)/documents/conversations/$(conversationId)).data.members)
             && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([request.auth.uid])
-            && (!request.resource.data.reactions.keys().hasAny([request.auth.uid]) || request.resource.data.reactions[request.auth.uid] in ['❤️', '👍', '👎', '😂', '‼️', '❓']);
+            && (!request.resource.data.reactions.keys().hasAny([request.auth.uid]) || validReactionEmoji(request.resource.data.reactions[request.auth.uid]));
         }
         function validEdit() {
           return resource.data.senderUid == request.auth.uid && resource.data.get('type', 'text') != 'poll'
