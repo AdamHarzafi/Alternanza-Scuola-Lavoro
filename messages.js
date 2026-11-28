@@ -24,7 +24,7 @@
     const dialogs = [...document.querySelectorAll('dialog')];
     const effects = window.HarzafiTextEffects, syncEmojiDraft = window.HarzafiEmoji?.mirror(input) || (()=>{});
     let draftEffect = null, draftEffectAll = false, draftText = '', effectSelection = null;
-    const motions = new Map(), visibilityTargets = new Map(), dialogEpochs = new WeakMap(), dialogDesired = new WeakMap();
+    const motions = new Map(), visibilityTargets = new Map(), dialogEpochs = new WeakMap(), dialogDesired = new WeakMap(), dialogDismissals=new WeakMap();
     let transitionRequest = 0, actionOriginRect, actionPreviewLayout,actionBackdropFrame=0;
     const viewportState = { width:window.innerWidth, baseline:window.innerHeight, height:0, top:0, keyboard:false, scale:window.visualViewport?.scale || 1, followLatest:true };
     const scrollLayout = { height:0, viewport:0, frame:0, smooth:false, touchY:null };
@@ -248,9 +248,15 @@
     async function dismiss(dialog) {
         if (!dialog.open) return;
         if ((dialog.id === 'delete-group-dialog' && groupDeletionBusy) || (dialog.id === 'leave-group-dialog' && groupExitBusy)) return;
-        const epoch = dialogEpochs.get(dialog); dialogDesired.set(dialog, false);
-        const finished = await (dialog.id === 'composer-menu' ? composerMenuMotion(false) : dialog.id==='message-actions'?messageActionsMotion(false):motion(dialog, 'dialog', false));
-        if (finished && dialogEpochs.get(dialog) === epoch && dialog.open && !dialogDesired.get(dialog)) dialog.close();
+        const epoch = dialogEpochs.get(dialog),pending=dialogDismissals.get(dialog);
+        if(pending?.epoch===epoch&&dialogDesired.get(dialog)===false)return pending.promise;
+        dialogDesired.set(dialog, false);
+        const promise=(async()=>{
+            const finished = await (dialog.id === 'composer-menu' ? composerMenuMotion(false) : dialog.id==='message-actions'?messageActionsMotion(false):motion(dialog, 'dialog', false));
+            if (finished && dialogEpochs.get(dialog) === epoch && dialog.open && !dialogDesired.get(dialog)) dialog.close();
+        })();
+        dialogDismissals.set(dialog,{epoch,promise});
+        try{await promise;}finally{if(dialogDismissals.get(dialog)?.promise===promise)dialogDismissals.delete(dialog);}
     }
     function closeDialogs() { for (const dialog of dialogs) { dialogEpochs.set(dialog, (dialogEpochs.get(dialog) || 0) + 1); dialogDesired.set(dialog, false); cancelMotion(dialog); if (dialog.open) dialog.close(); } }
     for (const button of document.querySelectorAll('[data-close-dialog]')) button.addEventListener('click', () => dismiss(button.closest('dialog')));
@@ -264,6 +270,7 @@
         dialog.addEventListener('cancel', event => { event.preventDefault(); if(dialog.id==='message-actions'&&interactions.handleCancel())return;dismiss(dialog); });
         dialog.addEventListener('click', event => { if (event.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dismiss(dialog); });
         dialog.addEventListener('keydown', event => {
+            if(event.key==='Escape'&&dialogDesired.get(dialog)===false){event.preventDefault();return;}
             if (event.key !== 'Tab') return;
             const items = [...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href],[tabindex="0"]')].filter(e => e.getClientRects().length);
             if (!items.length) return;

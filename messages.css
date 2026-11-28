@@ -569,6 +569,9 @@ body.messages-mobile-chat.messages-compact-view .conversation-name-glass strong{
 #message-actions[open]{animation:none}
 #message-actions::backdrop{background:rgba(29,29,31,.22);backdrop-filter:blur(2px) saturate(.92);-webkit-backdrop-filter:blur(2px) saturate(.92);transition:background-color .28s ease,backdrop-filter .28s ease,-webkit-backdrop-filter .28s ease}
 #message-actions.message-context-revealing::backdrop,#message-actions.message-context-closing::backdrop{background:transparent;backdrop-filter:blur(0) saturate(1);-webkit-backdrop-filter:blur(0) saturate(1)}
+/* The tools finish fading before the bubble's return flight. Keep their
+   underlying state hidden until the dialog closes, so they cannot flash back. */
+#message-actions.message-context-closing .dialog-heading,#message-actions.message-context-closing #reaction-picker,#message-actions.message-context-closing .action-menu{opacity:0;pointer-events:none}
 #message-actions .message-action-sheet{max-width:none}
 #message-actions .reaction-picker,#message-actions #reaction-emoji-picker{max-width:460px;align-self:flex-start}
 #message-actions:has(.message-context-preview.own) .reaction-picker,#message-actions:has(.message-context-preview.own) #reaction-emoji-picker{align-self:flex-end}
