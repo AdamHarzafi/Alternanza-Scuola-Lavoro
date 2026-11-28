@@ -311,6 +311,17 @@
                 grants.set(id, { started, promise });
                 try { return await promise; } catch (error) { if (grants.get(id)?.promise === promise) grants.delete(id); throw error; }
             },
+            async setSticker(id, messageId, emoji) {
+                if(emoji!==null)reactionEmoji(emoji);
+                const ref=message(id,messageId);
+                await db.runTransaction(async transaction=>{
+                    const snapshot=await transaction.get(ref);
+                    if(!snapshot.exists)throw failure('message-unavailable');
+                    const stickers={...snapshot.data().stickers};
+                    if(emoji===null)delete stickers[uid];else stickers[uid]=emoji;
+                    transaction.update(ref,{stickers});
+                });
+            },
             async react(id, messageId, emoji) {
                 reactionEmoji(emoji);
                 const ref = message(id, messageId);

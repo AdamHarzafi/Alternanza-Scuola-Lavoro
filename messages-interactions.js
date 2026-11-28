@@ -11,9 +11,15 @@
         const categories=make('div','emoji-picker-categories');categories.id='emoji-picker-categories';categories.setAttribute('role','group');categories.setAttribute('aria-label','Categorie emoji');
         const grid=make('div','emoji-picker-grid');grid.id='reaction-emoji-grid';grid.setAttribute('role','group');grid.setAttribute('aria-label','Emoji disponibili');
         const count=make('p','emoji-picker-status');count.id='emoji-picker-status';count.setAttribute('role','status');const more=button('emoji-picker-next','Mostra altre emoji','emoji-picker-next');more.textContent='Mostra altre';panel.append(heading,search,categories,grid,count,more);sheet.insertBefore(panel,sheet.querySelector('.action-menu'));
-        const extra=button('more-message-action','Altre azioni sul messaggio','action-row');extra.append(make('span','','Altro…'),icon('more'));sheet.querySelector('.action-menu').append(extra);
+        const menu=sheet.querySelector('.action-menu');
+        for(const [id,name]of [['reply-action','reply'],['copy-message','copy'],['select-message-action','select'],['edit-message-action','edit']]){$(id).querySelector('svg')?.replaceWith(window.HarzafiMessageIcons.create(name));}
+        const sticker=button('attach-sticker-action','Allega adesivo','action-row');sticker.append(make('span','','Allega adesivo'),window.HarzafiMessageIcons.create('sticker'));$('reply-action').after(sticker);
+        const translate=button('translate-message-action','Traduci','action-row');translate.append(make('span','','Traduci'),window.HarzafiMessageIcons.create('translate'));$('copy-message').after(translate);
+        const unstick=button('remove-sticker-action','Rimuovi il mio adesivo','action-row');unstick.hidden=true;unstick.append(make('span','','Rimuovi il mio adesivo'),window.HarzafiMessageIcons.create('trash'));sticker.after(unstick);
+        menu.classList.add('has-message-tools');
+        const extra=button('more-message-action','Altre azioni sul messaggio','action-row');extra.append(make('span','','Altro…'),window.HarzafiMessageIcons.create('more'));menu.append(extra);
         const toolbar=make('div','message-selection-toolbar');toolbar.id='message-selection-toolbar';toolbar.hidden=true;toolbar.setAttribute('role','toolbar');toolbar.setAttribute('aria-label','Messaggi selezionati');
-        const remove=button('selection-delete','Nascondi i messaggi selezionati per me','selection-action-button'),share=button('selection-share','Condividi i messaggi selezionati','selection-action-button'),counter=make('span','selection-count');counter.id='selection-count';counter.setAttribute('role','status');remove.append(icon('trash'));share.append(icon('share'));toolbar.append(remove,counter,share);$('message-form').after(toolbar);
+        const remove=button('selection-delete','Nascondi i messaggi selezionati per me','selection-action-button'),share=button('selection-share','Condividi i messaggi selezionati','selection-action-button'),counter=make('span','selection-count');counter.id='selection-count';counter.setAttribute('role','status');remove.append(window.HarzafiMessageIcons.create('trash'));share.append(icon('share'));toolbar.append(remove,counter,share);$('message-form').after(toolbar);
         const cancel=button('cancel-message-selection','Annulla selezione','circle-button selection-cancel-control');cancel.hidden=true;cancel.append(icon('close'));$('active-conversation').querySelector('.conversation-header').append(cancel);
         const notice=make('div','message-selection-notice');notice.id='message-selection-notice';notice.hidden=true;notice.setAttribute('role','status');const copy=make('span'),undo=button('selection-undo','Annulla messaggi nascosti','selection-undo');copy.id='selection-notice-text';undo.textContent='Annulla';notice.append(copy,undo);$('message-form').before(notice);
         const restore=button('restore-hidden-messages','Mostra i messaggi nascosti','action-row');restore.textContent='Mostra i messaggi nascosti';restore.hidden=true;$('conversation-details').append(restore);
@@ -22,26 +28,28 @@
     }
     install();
     function create({context,dismiss,openDialog,positionActions,renderMessages,nameOf,previewText,status}){
-        let reactionMessage, reactionVersion=0, busy=false, selection=false, selected=new Set(), category='faces',limit=160,undoIds=[],selectionVersion=0,markerFrame=0;
+        let reactionMessage, reactionVersion=0, busy=false, selection=false, selected=new Set(), category='faces',limit=160,undoIds=[],selectionVersion=0,markerFrame=0,pickerMode='reaction';
+        const translation=window.HarzafiTranslationUI.create({context,current:c=>current(c),dismiss,openDialog});
         const current=c=>{const now=context();return c.cid===now.cid&&c.chatVersion===now.chatVersion&&c.user?.uid===now.user?.uid;};
         const hidden=()=>new Set(context().preferences?.hiddenMessageIds || []);
         function drawEmoji(target,value){if(window.HarzafiEmoji)window.HarzafiEmoji.render(target,value,{large:true});else target.textContent=value;}
         function labelFor(emoji){return window.HarzafiEmoji?.catalog?.find(e=>e.emoji===emoji)?.label || emoji;}
-        async function react(emoji){
+        async function react(emoji,mode='reaction'){
             if(busy||!reactionMessage)return;const c=context(),request=reactionVersion,id=reactionMessage.id;busy=true;$('message-actions').setAttribute('aria-busy','true');
             $('message-actions').querySelectorAll('#reaction-picker button,#reaction-emoji-picker button').forEach(b=>b.disabled=true);
-            try{await c.store.react(c.cid,id,emoji);if(current(c)&&request===reactionVersion)await dismiss($('message-actions'));}
-            catch(_){if(current(c)&&request===reactionVersion)$('action-status').textContent='La reazione non è stata salvata. Riprova.';}
+            try{if(mode==='sticker')await c.store.setSticker(c.cid,id,emoji);else await c.store.react(c.cid,id,emoji);if(current(c)&&request===reactionVersion)await dismiss($('message-actions'));}
+            catch(_){if(current(c)&&request===reactionVersion)$('action-status').textContent=mode==='sticker'?'L’adesivo non è stato salvato. Riprova.':'La reazione non è stata salvata. Riprova.';}
             finally{if(request===reactionVersion){busy=false;$('message-actions').removeAttribute('aria-busy');$('message-actions').querySelectorAll('#reaction-picker button,#reaction-emoji-picker button').forEach(b=>b.disabled=false);}}
         }
-        function pickerButton(emoji,label){const b=button('',label||labelFor(emoji),'reaction-choice');b.removeAttribute('id');b.dataset.emoji=emoji;b.setAttribute('aria-pressed',String(reactionMessage?.reactions?.[context().user?.uid]===emoji));drawEmoji(b,emoji);b.addEventListener('click',()=>react(emoji));return b;}
+        function pickerButton(emoji,label,mode=pickerMode){const b=button('',label||labelFor(emoji),'reaction-choice');b.removeAttribute('id');b.dataset.emoji=emoji;b.setAttribute('aria-pressed',String(reactionMessage?.[pickerMode==='sticker'?'stickers':'reactions']?.[context().user?.uid]===emoji));drawEmoji(b,emoji);b.addEventListener('click',()=>react(emoji,mode));return b;}
         function openReactions(message){
-            ++reactionVersion;reactionMessage=message;busy=false;$('message-actions').removeAttribute('aria-busy');$('message-actions').classList.remove('emoji-picker-open');$('reaction-emoji-picker').hidden=true;$('message-actions').querySelector('.action-menu').hidden=false;
+            ++reactionVersion;reactionMessage=message;pickerMode='reaction';busy=false;$('message-actions').removeAttribute('aria-busy');$('message-actions').classList.remove('emoji-picker-open','sticker-picker-open');$('reaction-emoji-picker').hidden=true;$('message-actions').querySelector('.action-menu').hidden=false;
+            $('remove-sticker-action').disabled=false;$('remove-sticker-action').hidden=!message.stickers?.[context().user?.uid];$('translate-message-action').disabled=!String(message.text||message.transcript||'').trim();
             const picker=$('reaction-picker'),strip=make('div','reaction-picker-scroll');strip.setAttribute('aria-label','Scorri le reazioni');strip.tabIndex=0;
             const labels=['Cuore','Mi piace','Non mi piace','Risata','Punto esclamativo','Domanda'];const extras=['🩷','😊','🥰','🤣','😮','😢','🔥','👏','🎉','🤔','🙏','💙','👌','💯','🤝','😎','😍','✅','👀','✨'];
             for(const [i,emoji]of context().model.REACTIONS.entries())strip.append(pickerButton(emoji,labels[i]));for(const emoji of extras)if(!context().model.REACTIONS.includes(emoji))strip.append(pickerButton(emoji));
             strip.addEventListener('wheel',event=>{if(Math.abs(event.deltaY)>Math.abs(event.deltaX)&&strip.scrollWidth>strip.clientWidth){strip.scrollLeft+=event.deltaY;event.preventDefault();}},{passive:false});
-            const more=button('reaction-more','Scegli altre emoji','reaction-more');more.append(icon('smile'));more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls','reaction-emoji-picker');more.addEventListener('click',()=>showPicker(true));picker.replaceChildren(strip,more);
+            const more=button('reaction-more','Scegli altre emoji','reaction-more');more.append(icon('smile'));more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls','reaction-emoji-picker');more.addEventListener('click',()=>{pickerMode='reaction';showPicker(true);});picker.replaceChildren(strip,more);
         }
         function catalog(){
             const normalize=value=>String(value).toLocaleLowerCase('it').normalize('NFD').replace(/[\u0300-\u036f]/g,''),query=normalize($('emoji-picker-search').value.trim()),all=window.HarzafiEmoji?.catalog || [];
@@ -57,9 +65,13 @@
         async function showPicker(show){
             const panel=$('reaction-emoji-picker'),dialog=$('message-actions'),request=reactionVersion;
             if(show){if(!dialog.open)return;const groups=window.HarzafiEmoji?.categories || [];if(!$('emoji-picker-categories').childElementCount)for(const group of groups){const b=button('',group.label,'emoji-picker-category');b.removeAttribute('id');b.textContent=group.label;b.dataset.category=group.id;b.addEventListener('click',()=>{category=group.id;$('emoji-picker-search').value='';limit=160;renderPicker();$('reaction-emoji-grid').scrollTop=0;});$('emoji-picker-categories').append(b);}
+                const title=pickerMode==='sticker'?'Scegli un adesivo':'Scegli una reazione';panel.setAttribute('aria-label',title);panel.querySelector('h3').textContent=title;dialog.classList.toggle('sticker-picker-open',pickerMode==='sticker');
                 $('emoji-picker-search').value='';limit=160;renderPicker();panel.hidden=false;dialog.classList.add('emoji-picker-open');dialog.querySelector('.action-menu').hidden=true;$('reaction-more').setAttribute('aria-expanded','true');positionActions();await window.HarzafiMessageGlass?.animatePanel(panel,true,$('reaction-more'));if(request===reactionVersion&&dialog.open)positionActions();
-            }else{await window.HarzafiMessageGlass?.animatePanel(panel,false,$('reaction-more'));if(request!==reactionVersion)return;panel.hidden=true;dialog.classList.remove('emoji-picker-open');dialog.querySelector('.action-menu').hidden=false;$('reaction-more')?.setAttribute('aria-expanded','false');positionActions();}
+            }else{await window.HarzafiMessageGlass?.animatePanel(panel,false,$('reaction-more'));if(request!==reactionVersion)return;panel.hidden=true;dialog.classList.remove('emoji-picker-open','sticker-picker-open');pickerMode='reaction';dialog.querySelector('.action-menu').hidden=false;$('reaction-more')?.setAttribute('aria-expanded','false');positionActions();}
         }
+        $('attach-sticker-action').addEventListener('click',()=>{pickerMode='sticker';showPicker(true);});
+        $('remove-sticker-action').addEventListener('click',async()=>{if(busy||!reactionMessage)return;const c=context(),id=reactionMessage.id,request=reactionVersion;busy=true;$('remove-sticker-action').disabled=true;try{await c.store.setSticker(c.cid,id,null);if(current(c)&&request===reactionVersion)await dismiss($('message-actions'));}catch(_){if(current(c))$('action-status').textContent='L’adesivo non è stato rimosso. Riprova.';}finally{if(request===reactionVersion){busy=false;$('remove-sticker-action').disabled=false;}}});
+        $('translate-message-action').addEventListener('click',()=>translation.open(reactionMessage));
         $('emoji-picker-search').addEventListener('input',()=>{limit=160;renderPicker();});$('emoji-picker-next').addEventListener('click',()=>{limit+=160;renderPicker();});$('emoji-picker-close').addEventListener('click',()=>showPicker(false));
         $('reaction-emoji-grid').addEventListener('keydown',event=>{
             const items=[...$('reaction-emoji-grid').children],index=items.indexOf(document.activeElement);if(index<0)return;const columns=getComputedStyle($('reaction-emoji-grid')).gridTemplateColumns.split(/\s+/).length;
@@ -72,6 +84,7 @@
         function scheduleMarkers(){if(!selection||markerFrame)return;markerFrame=requestAnimationFrame(()=>{markerFrame=0;if(!selection)return;const positions=[...$('message-list').children].map(row=>{const b=row.querySelector('.message-bubble');if(!b)return null;const r=row.getBoundingClientRect(),box=b.getBoundingClientRect();return [row,Math.max(0,box.top-r.top+box.height/2)];}).filter(Boolean);for(const [row,top]of positions)row.style.setProperty('--selection-marker-top',top+'px');});}
         new ResizeObserver(scheduleMarkers).observe($('message-list'));
         function applyRow(row,message){
+            const wrap=row.querySelector('.message-bubble-wrap');if(wrap){const values=Object.entries(message.stickers||{}).filter(([,emoji])=>{try{return !!context().model.reactionEmoji(emoji);}catch(_){return false;}}),signature=JSON.stringify(values);if(wrap.dataset.stickers!==signature){wrap.dataset.stickers=signature;wrap.querySelector('.message-stickers')?.remove();if(values.length){const group=make('div','message-stickers');group.setAttribute('role','group');group.setAttribute('aria-label','Adesivi sul messaggio');for(const [uid,emoji]of values){const b=button('','Adesivo di '+nameOf(uid)+': '+labelFor(emoji)+(uid===context().user?.uid?'. Tocca per gestirlo.':''),'message-sticker');b.removeAttribute('id');drawEmoji(b,emoji);b.title='Adesivo di '+nameOf(uid);b.addEventListener('click',()=>{const actions=row.querySelector('.bubble-actions');actions?.click();});group.append(b);}wrap.append(group);}}}
             let toggle=row.querySelector(':scope > .message-select-toggle');
             if(!selection){toggle?.remove();row.classList.remove('message-selected');return;}
             if(!toggle){toggle=button('','Seleziona messaggio','message-select-toggle');toggle.removeAttribute('id');toggle.append(icon('check'));toggle.addEventListener('click',()=>toggleSelection(message.id));row.prepend(toggle);}
@@ -104,7 +117,7 @@
         function preferencesChanged(){const concealed=hidden();if(selection){for(const id of selected)if(concealed.has(id))selected.delete(id);updateSelection();}const count=concealed.size;$('restore-hidden-messages').hidden=!count;$('restore-hidden-messages').textContent=count?`Mostra i messaggi nascosti (${count})`:'Mostra i messaggi nascosti';}
         $('active-conversation').addEventListener('pointerdown',()=>{if(selection)$('active-conversation').dataset.selectionInputMode='pointer';});
         document.addEventListener('keydown',event=>{if(event.key==='Tab'&&selection)$('active-conversation').dataset.selectionInputMode='keyboard';if(event.key==='Escape'&&selection&&!document.querySelector('dialog[open]')){event.preventDefault();exitSelection();}});
-        function clear(){++reactionVersion;reactionMessage=null;busy=false;undoIds=[];exitSelection();$('reaction-emoji-picker').hidden=true;$('message-actions').classList.remove('emoji-picker-open');$('message-actions').querySelector('.action-menu').hidden=false;$('message-selection-notice').hidden=true;$('selection-undo').disabled=false;$('confirm-hide-selected').disabled=false;}
+        function clear(){translation.clear();++reactionVersion;reactionMessage=null;busy=false;undoIds=[];exitSelection();$('reaction-emoji-picker').hidden=true;$('message-actions').classList.remove('emoji-picker-open');$('message-actions').querySelector('.action-menu').hidden=false;$('message-selection-notice').hidden=true;$('selection-undo').disabled=false;$('confirm-hide-selected').disabled=false;}
         return{openReactions,applyRow,preferencesChanged,clear,hidden,toggleSelection,selectionActive:()=>selection,handleCancel(){if(!$('reaction-emoji-picker').hidden){showPicker(false);return true;}return false;}};
     }
     window.HarzafiMessageInteractions={create};
