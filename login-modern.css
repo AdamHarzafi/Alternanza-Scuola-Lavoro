@@ -3663,7 +3663,7 @@ body.auth-page {
     font-weight: 720;
     letter-spacing: -.045em;
     line-height: 1.14;
-    text-align: left;
+    text-align: center;
 }
 #forgot-sheet-modal .passkey-confirm-card {
     padding: 17px 18px;
