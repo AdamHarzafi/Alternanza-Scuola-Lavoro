@@ -3649,6 +3649,121 @@ body.auth-page {
     transform: none !important;
 }
 
+/* Login e selezione ruolo senza contorni; focus e selezione restano leggibili dal riempimento. */
+#login-page-wrapper .login-card {
+    border: 0 !important;
+}
+#login-page-wrapper .auth-field,
+#login-page-wrapper .auth-field:focus-within,
+#login-page-wrapper .selected-account,
+#login-page-wrapper .login-credentials-group,
+#login-page-wrapper .apple-input,
+#login-page-wrapper .custom-select-trigger,
+#login-page-wrapper .btn-social,
+#login-page-wrapper #passkey-open,
+#login-page-wrapper #role-control,
+#login-page-wrapper #role-control .seg-slider,
+#login-page-wrapper #role-control .seg-btn {
+    border: 0 !important;
+    outline: 0 !important;
+}
+#login-page-wrapper .auth-field:focus-within,
+#login-page-wrapper #role-control,
+#login-page-wrapper #role-control .seg-slider,
+#login-page-wrapper #role-control .seg-btn {
+    box-shadow: none !important;
+}
+#login-page-wrapper #role-control {
+    align-self: center !important;
+    justify-self: center !important;
+    margin-inline: auto !important;
+    text-align: center !important;
+    background: #f2f2f7 !important;
+}
+#login-page-wrapper #role-control .seg-btn {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    color: #6e6e73 !important;
+}
+#login-page-wrapper #role-control .seg-slider {
+    background: #fff !important;
+}
+#login-page-wrapper #role-control .seg-btn.active {
+    color: #1d1d1f !important;
+}
+#login-page-wrapper #role-control .seg-btn:focus-visible {
+    outline: 0 !important;
+    background-color: #e8e8ed !important;
+}
+#login-page-wrapper :is(.apple-input, .custom-select-trigger):focus-visible {
+    outline: 0 !important;
+    box-shadow: none !important;
+}
+
+/* Le superfici dei popup mantengono il tono del campo account, senza linee di contorno. */
+:is(#hid-modal, #forgot-sheet-modal) *,
+#passkey-dialog,
+#passkey-dialog * {
+    border: 0 !important;
+}
+:is(#hid-modal, #forgot-sheet-modal) .modal-content {
+    box-shadow: 0 24px 70px #0003 !important;
+}
+:is(#hid-modal, #forgot-sheet-modal) .close-btn {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+}
+:is(#hid-modal, #forgot-sheet-modal) :is(.hid-scan-card, .recovery-intro, .hid-service-logo, .recovery-mail, #hid-input, #otp-email-input) {
+    border: 0 !important;
+    box-shadow: none !important;
+}
+:is(#hid-modal, #forgot-sheet-modal) :is(#hid-input, #otp-email-input):focus-visible,
+:is(#hid-modal, #forgot-sheet-modal) button:focus-visible {
+    outline: 0 !important;
+    box-shadow: none !important;
+}
+
+/* Centro tipografico e allineamento coerente nella conferma account. */
+#passkey-dialog .pk-bar {
+    position: relative;
+    justify-content: center;
+}
+#passkey-dialog #passkey-brand {
+    justify-content: center;
+    text-align: center;
+}
+#passkey-dialog #passkey-close {
+    position: absolute;
+    right: 24px;
+}
+#passkey-dialog .passkey-confirm-view,
+#passkey-dialog .passkey-confirm-section {
+    text-align: center;
+}
+#passkey-dialog .passkey-confirm-identity,
+#passkey-dialog .passkey-confirm-site {
+    justify-content: center;
+}
+#passkey-dialog .passkey-confirm-name,
+#passkey-dialog .passkey-confirm-site-copy {
+    text-align: center;
+}
+#passkey-dialog .passkey-confirm-site-copy {
+    align-items: center;
+}
+#passkey-dialog :is(.passkey-confirm-card, .passkey-confirm-avatar, .passkey-confirm-site-icon, .passkey-confirm-decline) {
+    border: 0 !important;
+    box-shadow: none !important;
+}
+#passkey-dialog #passkey-close,
+#passkey-dialog .passkey-confirm-actions button:focus-visible {
+    outline: 0 !important;
+    box-shadow: none !important;
+}
+
 /* Conferma passkey dentro la stessa finestra del QR: una sola superficie attiva. */
 #passkey-dialog [hidden] { display: none !important; }
 #passkey-dialog[data-mode="confirm"] { grid-template-rows: auto minmax(0, 1fr); }
@@ -3795,3 +3910,15 @@ body.auth-page {
 }
 #login-page-wrapper .passkey-login-status { margin: 12px 0 0; color: #b7c8df; font-size: 13px; line-height: 1.45; text-align: center; }
 #login-page-wrapper #passkey-login-status[hidden] { display: none !important; }
+#login-page-wrapper *,
+#login-page-wrapper *::before,
+#login-page-wrapper *::after {
+    border: 0 !important;
+}
+#login-page-wrapper :focus-visible {
+    outline: 0 !important;
+}
+#passkey-dialog .passkey-confirm-actions button:focus-visible {
+    outline: 0 !important;
+    box-shadow: none !important;
+}

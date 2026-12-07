@@ -91,3 +91,20 @@ html:has(#passkey-dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-transparency: reduce) {
     #passkey-dialog { background:#f2f2f7; backdrop-filter:none; -webkit-backdrop-filter:none; }
 }
+
+/* Finestra passkey pulita, senza anelli sui controlli. */
+#passkey-dialog {
+    border: 0 !important;
+    box-shadow: 0 24px 70px #0003 !important;
+}
+#passkey-dialog * {
+    border: 0 !important;
+}
+#passkey-dialog #passkey-close,
+#passkey-dialog :focus-visible {
+    outline: 0 !important;
+    box-shadow: none !important;
+}
+#passkey-dialog .pk-orbit {
+    box-shadow: none !important;
+}
