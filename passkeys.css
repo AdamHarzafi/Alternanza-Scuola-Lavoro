@@ -7,35 +7,74 @@
 }
 #login-page-wrapper #passkey-open img { display: block; width: 24px; height: 24px; object-fit: contain; }
 #passkey-dialog, #passkey-dialog * { box-sizing: border-box; }
-#passkey-dialog { color-scheme: dark; position: fixed; inset: 0; margin: auto;
-    width: min(420px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
-    overflow: auto; overscroll-behavior: contain; border-radius: 28px;
-    padding: 0; border: 1px solid #545557; color: #f7f7f8; background: #222225;
-    box-shadow: 0 24px 80px #0005; font-family: inherit; }
-#passkey-dialog[open] { animation: pk-appear .27s cubic-bezier(.2,.8,.2,1) both; }
+#passkey-dialog {
+    color-scheme: dark; position: fixed; inset: 0; margin: auto;
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(1120px, calc(100vw - 48px), calc(100dvh - 40px)); height: auto; aspect-ratio: 1;
+    max-height: calc(100dvh - 40px); overflow: auto; overscroll-behavior: contain;
+    border-radius: clamp(30px, 4vw, 54px); padding: 0; border: 1px solid #45464a;
+    color: #f7f7f8; background: #222225; box-shadow: 0 24px 80px #0005;
+    font-family: inherit;
+}
+#passkey-dialog:not([open]) { display:none; }
+#passkey-dialog[open] { animation: pk-appear .3s cubic-bezier(.2,.8,.2,1) both; }
 #passkey-dialog::backdrop { background: rgb(18 19 22 / 55%); backdrop-filter: blur(7px); }
 html:has(#passkey-dialog[open]) { overflow: hidden; }
-.pk-bar { display: flex; padding: 15px 16px 0 21px; align-items: center; justify-content: space-between; }
-#passkey-brand { display:flex; align-items:center; gap:9px; margin:0; color:inherit; font-size: 19px; line-height:1.2; letter-spacing:-.03em; }
+.pk-bar { display: flex; padding: 18px 22px 0 30px; align-items: center; justify-content: space-between; }
+#passkey-brand { display:flex; align-items:center; gap:9px; margin:0; color:inherit; font-size:19px; line-height:1.2; letter-spacing:-.03em; }
 #passkey-brand img { width:32px; height:32px; }
-#passkey-close { display:grid; place-items:center; width:44px; height:44px; border:0; border-radius:50%; background:#36363a; color:#eee; font: 30px/1 system-ui; cursor:pointer; }
-.pk-stage { display:grid; place-items:center; padding:20px 10px 24px; background:radial-gradient(ellipse at center, #303138 0, transparent 70%); }
+#passkey-close { display:grid; place-items:center; width:52px; height:52px; flex:none; border:0; border-radius:50%; background:#36363a; color:#eee; font:32px/1 system-ui; cursor:pointer; }
+.pk-stage { min-height:0; display:grid; place-items:center; padding:12px 24px 20px; }
 .pk-orbit { width:min(220px, 63vw); aspect-ratio:1; border-radius:50%; display:grid; place-items:center; position:relative;
-    background: repeating-radial-gradient(circle, transparent 0 9px, #b4c1d333 10px, transparent 12px);
+    background:repeating-radial-gradient(circle, transparent 0 9px, #b4c1d333 10px, transparent 12px);
     border:1px solid #aeb8c340; }
-#passkey-art { display:grid; place-items:center; width:72%; }
-#passkey-art svg { width:100%; height:auto; display:block; border-radius:6px; background:white; }
-.pk-details { padding:24px clamp(18px, 5vw, 36px) 18px; text-align:center; background:#1b1b1e; border-top:1px solid #ffffff0f; }
-.pk-details h3 { margin:0; color:inherit; font-size:clamp(23px, 5vw, 29px); line-height:1.12; letter-spacing:-.045em; }
-.pk-details p { color:#c8c8cf; margin:9px auto 0; font-size:15px; line-height:1.45; }
+#passkey-art { position:relative; display:grid; place-items:center; width:72%; }
+#passkey-art > img:not(.pk-qr-mark) { width:80px; height:80px; object-fit:contain; }
+#passkey-art svg { width:100%; height:auto; display:block; border-radius:7px; background:white; }
+#passkey-art .pk-qr-mark { position:absolute; width:19%; height:auto; aspect-ratio:1; padding:1.6%; object-fit:contain;
+    border-radius:22%; background:#fff; box-shadow:0 2px 10px #0002; }
+.pk-details { padding:24px clamp(22px, 5vw, 54px) 25px; text-align:center; background:#1b1b1e; border-top:1px solid #ffffff0f; }
+.pk-details h3 { margin:0; color:inherit; font-size:clamp(23px, 3vw, 34px); line-height:1.12; letter-spacing:-.045em; }
+.pk-details p { max-width:680px; color:#c8c8cf; margin:10px auto 0; font-size:clamp(14px, 1.35vw, 17px); line-height:1.5; }
 .pk-details [hidden] { display:none !important; }
-#pair-code, #pair-input { display:block; font: 600 24px/1.4 ui-monospace, monospace; letter-spacing:.14em; }
-#pair-code { margin:12px auto 0; }
-#pair-form label { display:block; margin:14px 0 6px; color:#d5d5da; font-size:14px; }
-#pair-input { margin:auto; width:8ch; text-align:center; color:white; background:#28282c; border:1px solid #777; border-radius:9px; padding:4px; }
-.pk-action,.pk-link { display:block; margin:12px auto 0; padding:8px 17px; min-height:44px; border:0; border-radius:12px; font:inherit; font-weight:600; cursor:pointer; }
-.pk-action { background:#eeeef2; color:#202124; } .pk-link { color:#a5cfff; background:transparent; font-size:14px; }
-@keyframes pk-appear { from { opacity:0; transform:translateY(22px); } to { opacity:1; transform:none; } }
-@media (max-width:600px) { #passkey-dialog { margin:auto auto max(8px,env(safe-area-inset-bottom)); width:min(440px,calc(100% - 16px)); } }
-@media (max-height:530px) { .pk-stage { padding:6px; } .pk-orbit { width:150px; } .pk-details { padding-block:12px; } }
+#pair-code { display:block; width:max-content; margin:15px auto 0; padding:5px 16px 7px; border:1px solid #ffffff1a; border-radius:12px;
+    background:#29292d; color:#fff; font:650 clamp(20px, 2.4vw, 28px)/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.2em; }
+.pk-caption { max-width:460px !important; font-size:14px !important; }
+.pk-action,.pk-link { display:block; margin:17px auto 0; padding:10px 20px; min-height:48px; border:0; border-radius:13px; font:inherit; font-weight:650; cursor:pointer; }
+.pk-action { min-width:min(290px, 100%); background:#f5f5f7; color:#171719; transition:background .16s ease, transform .16s ease; }
+.pk-action:hover:not(:disabled) { background:#fff; transform:translateY(-1px); }
+.pk-action:disabled { opacity:.48; cursor:wait; }
+.pk-link { color:#a5cfff; background:transparent; font-size:14px; }
+#passkey-dialog[data-mode="desktop"] .pk-bar { padding:22px 28px 0 34px; }
+#passkey-dialog[data-mode="desktop"] .pk-stage { background:radial-gradient(ellipse at center, #303138 0, #222225 67%); }
+#passkey-dialog[data-mode="desktop"] .pk-orbit { width:100%; height:100%; max-height:100%; aspect-ratio:auto; border:0; border-radius:0; background:none; }
+#passkey-dialog[data-mode="desktop"] #passkey-art { width:min(460px, 57vh); max-width:min(60vw, 460px); padding:16px; border-radius:22px; background:#fff; box-shadow:0 18px 55px #0005; }
+#passkey-dialog[data-mode="desktop"] #passkey-art svg { border-radius:0; }
+#passkey-dialog[data-mode="desktop"] .pk-details { padding-block:24px 32px; }
+#passkey-dialog[data-mode="desktop"] .pk-details h3 { font-size:clamp(27px, 3vw, 40px); }
+#passkey-dialog[data-mode="desktop"] #pair-code { margin-top:14px; }
+@keyframes pk-appear { from { opacity:0; transform:translateY(22px) scale(.99); } to { opacity:1; transform:none; } }
+@media (max-width:680px) {
+    #passkey-dialog { width:min(440px, calc(100% - 16px)); height:auto; aspect-ratio:auto; max-height:calc(100dvh - 20px - env(safe-area-inset-bottom));
+        margin:auto auto max(8px, env(safe-area-inset-bottom)); border-radius:28px; }
+    .pk-bar { padding:13px 13px 0 18px; }
+    #passkey-close { width:44px; height:44px; font-size:29px; }
+    .pk-stage { padding:16px 10px 12px; }
+    .pk-orbit { width:min(154px, 42vw); }
+    .pk-details { padding:18px 21px max(20px, env(safe-area-inset-bottom)); }
+    .pk-details h3 { font-size:25px; }
+    .pk-details p { font-size:14px; }
+    #pair-code { font-size:23px; }
+    #passkey-dialog[data-mode="desktop"] { width:min(520px, calc(100% - 16px)); height:min(760px, calc(100dvh - 20px)); }
+    #passkey-dialog[data-mode="desktop"] .pk-bar { padding:13px 13px 0 18px; }
+    #passkey-dialog[data-mode="desktop"] .pk-stage { padding:10px; }
+    #passkey-dialog[data-mode="desktop"] #passkey-art { width:min(74vw, 42dvh); max-width:min(74vw, 360px); padding:12px; border-radius:18px; }
+    #passkey-dialog[data-mode="desktop"] .pk-details { padding:16px 18px max(20px, env(safe-area-inset-bottom)); }
+}
+@media (max-height:530px) {
+    .pk-stage { padding:6px; }
+    .pk-orbit { width:150px; }
+    .pk-details { padding-block:12px; }
+    #passkey-dialog[data-mode="desktop"] #passkey-art { width:min(45vh, 290px); }
+}
 @media (prefers-reduced-motion: reduce) { #passkey-dialog[open] { animation:none; } }

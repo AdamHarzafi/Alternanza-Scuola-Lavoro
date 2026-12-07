@@ -549,7 +549,7 @@
     <script defer src="site-motion.js?v=20261108-direct-entry-v2"></script>
     <link rel="stylesheet" href="fonts.css?v=20261027-hero-display-font-fix-v1">
     <link rel="stylesheet" href="page-design.css?v=20261108-unified-display-titles-v1">
-    <link rel="stylesheet" href="passkeys.css">
+    <link rel="stylesheet" href="passkeys.css?v=20261207-qr-faceid">
 </head>
 <body class="auth-page">
     <!-- Sfondo -->
@@ -741,14 +741,12 @@
         <div class="pk-details">
             <h3 id="passkey-heading">Accedi con passkey</h3>
             <p id="passkey-help" role="status" aria-live="polite"></p>
-            <output id="pair-code" aria-label="Codice da inserire sul telefono" hidden></output>
-            <form id="pair-form" hidden>
-                <label for="pair-input">Codice mostrato sul computer</label>
-                <input id="pair-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off" placeholder="000000">
-                <button class="pk-action" type="submit">Autorizza con passkey</button>
-            </form>
+            <output id="pair-code" aria-label="Codice da confrontare tra telefono e computer" hidden></output>
+            <p id="pair-verify-copy" class="pk-caption" hidden>Verifica che questo codice sia identico a quello mostrato sul computer.</p>
+            <button type="button" class="pk-action" id="pair-approve" hidden disabled>Continua con passkey</button>
+            <p id="pair-native-help" class="pk-caption" hidden>Si aprirà la schermata sicura del telefono. Conferma con Face ID, Touch ID o il metodo configurato sul dispositivo.</p>
             <button type="button" class="pk-action" id="pair-retry" hidden>Genera un nuovo codice</button>
-            <button type="button" class="pk-link" id="pair-back">Torna al login</button>
+            <button type="button" class="pk-link" id="pair-back">Chiudi</button>
         </div>
     </dialog>
     <!-- Modale Recupero Password -->
@@ -779,7 +777,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check-compat.js"></script>
     <script defer src="auth-session.js?v=20261025-account-nav-v1"></script>
     <script defer src="login.js?v=20261207-passkeys"></script>
-    <script defer src="passkeys.js"></script>
+    <script defer src="passkeys.js?v=20261207-qr-faceid"></script>
 </body>
 </html>
 

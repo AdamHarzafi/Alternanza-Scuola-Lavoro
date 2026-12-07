@@ -50,20 +50,22 @@
     const dialog = byId('passkey-dialog');
     if (!dialog) return;
     const art = byId('passkey-art'), logo = art.firstElementChild, help = byId('passkey-help'),
-        code = byId('pair-code'), form = byId('pair-form'), retry = byId('pair-retry');
+        code = byId('pair-code'), verifyCopy = byId('pair-verify-copy'), approve = byId('pair-approve'),
+        nativeHelp = byId('pair-native-help'), retry = byId('pair-retry');
     let session, controller, timer;
     function cleanup() {
         clearTimeout(timer);
         controller?.abort();
         if (session?.desktop) post('/pair/cancel', {desktop:session.desktop}, {keepalive:true}).catch(() => {});
         session = null;
-        form.reset();
+        approve.disabled = true;
     }
-    function display(title, description) {
+    function display(title, description, mode = 'mobile') {
         byId('passkey-heading').textContent = title;
         help.textContent = description;
+        dialog.dataset.mode = mode;
         art.replaceChildren(logo);
-        form.hidden = code.hidden = retry.hidden = true;
+        code.hidden = verifyCopy.hidden = approve.hidden = nativeHelp.hidden = retry.hidden = true;
         code.textContent = '';
     }
     function reset() {
@@ -72,30 +74,35 @@
         if (!dialog.open) dialog.showModal();
         return controller.signal;
     }
-    function failure(error, signal) {
+    function failure(error, signal, mode = 'desktop') {
         if (signal.aborted) return;
         cleanup();
         display(error.status === 410 ? 'Codice scaduto' : 'Accesso non disponibile',
-            error.status === 410 ? 'Genera un nuovo codice sul computer.' : 'Riprova tra poco oppure accedi con email e password.');
+            error.status === 410 ? 'Genera un nuovo codice sul computer.' : 'Riprova tra poco oppure accedi con email e password.', mode);
     }
     async function desktop() {
         const signal = reset();
-        display('Preparo il codice…', 'Tieni a portata di mano il telefono con la tua passkey.');
+        display('Preparo il codice…', 'Tieni a portata di mano il telefono con la tua passkey.', 'desktop');
         try {
             await load('qr.js');
             const pending = await post('/pair/start', {}, {signal});
             if (signal.aborted) return;
             session = pending;
             const url = new URL('login.html', location.href);
-            url.hash = 'passkey=' + pending.scan;
-            const qr = qrcode(0, 'M');
+            url.hash = `passkey=${pending.scan}.${pending.code}`;
+            const qr = qrcode(0, 'H');
             qr.addData(url.href, 'Byte');
             qr.make();
-            display('Inquadra con il telefono', 'Apri la fotocamera e inquadra il QR. Sul telefono inserisci queste sei cifre e conferma con la tua passkey.');
-            art.innerHTML = qr.createSvgTag({cellSize:4, margin:16, scalable:true});
+            display('Scansiona con il telefono', 'Inquadra il QR con la fotocamera. Controlla che il codice sul telefono corrisponda, poi conferma con la passkey.','desktop');
+            art.innerHTML = qr.createSvgTag({cellSize:5, margin:4, scalable:true});
             const svg = art.firstElementChild;
             svg.setAttribute('role','img');
             svg.setAttribute('aria-label','Codice QR per autorizzare questo accesso');
+            const mark = logo.cloneNode(true);
+            mark.className = 'pk-qr-mark';
+            mark.alt = '';
+            mark.setAttribute('aria-hidden','true');
+            art.append(mark);
             code.textContent = pending.code.slice(0,3) + ' ' + pending.code.slice(3);
             code.hidden = false;
             async function poll() {
@@ -105,7 +112,7 @@
                     if (signal.aborted) return;
                     if (result.pending) { timer = setTimeout(poll, 1800); return; }
                     session = null;
-                    display('Accesso autorizzato', 'Apro la tua dashboard…');
+                    display('Accesso autorizzato', 'Apro la tua dashboard…','desktop');
                     const {user} = await window.auth.signInWithCustomToken(result.token);
                     if (signal.aborted) { if (window.auth.currentUser?.uid === user.uid) await window.auth.signOut(); return; }
                     sessionStorage.removeItem('harzafi_access_notice_uid');
@@ -120,30 +127,63 @@
     byId('passkey-close').onclick = byId('pair-back').onclick = () => dialog.close();
     dialog.addEventListener('close', cleanup);
     window.addEventListener('pagehide', cleanup);
-    const match = /^#passkey=([a-zA-Z0-9_-]{43})$/.exec(location.hash);
+    const match = /^#passkey=([a-zA-Z0-9_-]{43})\.([0-9]{6})$/.exec(location.hash);
     if (!match) return;
     history.replaceState(null, '', location.pathname + location.search);
     const signal = reset();
-    display('Autorizza il computer', 'Inserisci le sei cifre che vedi sul tuo computer, poi usa la passkey del tuo account FSL.');
-    if (!window.PublicKeyCredential) { help.textContent = 'Apri il link con un browser che supporta le passkey.'; return; }
-    form.hidden = false;
-    form.onsubmit = async event => {
-        event.preventDefault();
-        const button = form.querySelector('button');
-        if (button.disabled) return;
-        button.disabled = true;
+    const phone = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    display('Accedi con la tua passkey', 'Conferma questo accesso dal telefono per continuare sul computer.', 'mobile');
+    code.textContent = match[2].slice(0,3) + ' ' + match[2].slice(3);
+    code.hidden = false;
+    verifyCopy.hidden = nativeHelp.hidden = approve.hidden = false;
+    approve.textContent = phone ? 'Continua' : 'Continua con passkey';
+    if (!window.PublicKeyCredential) {
+        help.textContent = 'Apri questo link in Safari o in un browser compatibile con le passkey.';
+        verifyCopy.hidden = nativeHelp.hidden = approve.hidden = true;
+        return;
+    }
+    let options;
+    async function prepareMobile() {
+        options = null;
+        approve.disabled = true;
+        approve.textContent = 'Preparo…';
         try {
-            await load('webauthn.js');
-            const options = await post('/pair/options', {scan:match[1]}, {signal});
-            const credential = await SimpleWebAuthnBrowser.startAuthentication({optionsJSON:options});
-            await post('/pair/approve', {scan:match[1], code:byId('pair-input').value, credential}, {signal});
-            display('Computer autorizzato', 'Puoi chiudere questa pagina. La dashboard si aprirà sul computer.');
+            const [, result] = await Promise.all([load('webauthn.js'), post('/pair/options', {scan:match[1]}, {signal})]);
+            if (signal.aborted) return;
+            options = result;
+            approve.textContent = phone ? 'Continua' : 'Continua con passkey';
+            approve.disabled = false;
         } catch (error) {
-            if (!signal.aborted) {
-                if (error.status === 410) failure(error,signal);
-                else help.textContent = error.name === 'NotAllowedError' ? 'Conferma annullata. Puoi riprovare.'
-                    : 'Verifica le sei cifre e usa una passkey registrata nelle impostazioni di Harzafi FSL.';
+            if (signal.aborted) return;
+            if (error.status === 410) {
+                display('Codice scaduto', 'Torna al computer e genera un nuovo codice.', 'mobile');
+            } else {
+                help.textContent = 'Non riesco a preparare la passkey. Verifica la connessione e riprova.';
+                approve.textContent = 'Riprova';
+                approve.disabled = false;
             }
-        } finally { button.disabled = false; }
+        }
+    }
+    approve.onclick = async () => {
+        if (approve.disabled || signal.aborted) return;
+        if (!options) { prepareMobile(); return; }
+        approve.disabled = true;
+        try {
+            // Start the native passkey sheet directly from the tap, before any network await.
+            const assertion = SimpleWebAuthnBrowser.startAuthentication({optionsJSON:options});
+            const credential = await assertion;
+            await post('/pair/approve', {scan:match[1], code:match[2], credential}, {signal});
+            display('Accesso confermato', 'Puoi tornare al computer: la dashboard si sta aprendo.', 'mobile');
+        } catch (error) {
+            if (signal.aborted) return;
+            if (error.status === 410) {
+                display('Codice scaduto', 'Torna al computer e genera un nuovo codice.', 'mobile');
+            } else {
+                help.textContent = error.name === 'NotAllowedError'
+                    ? 'Accesso annullato. Quando vuoi, tocca di nuovo il pulsante per riprovare.'
+                    : 'Non è stato possibile verificare la passkey. Controlla che il codice coincida e riprova.';
+            }
+        } finally { if (!signal.aborted) approve.disabled = false; }
     };
+    prepareMobile();
 })();
