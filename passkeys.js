@@ -62,18 +62,47 @@
     let pendingLogin = null, confirmationBusy = false;
     function matchRecoveryFrame() {
         const recoveryContent = confirmModal?.querySelector('.modal-content');
-        if (!recoveryContent) return;
+        if (!recoveryContent) return {width:0, height:0};
         const firstStep = byId('otp-step-1'), successStep = byId('otp-step-3');
         const firstDisplay = firstStep?.style.display, successDisplay = successStep?.style.display;
+        const recoveryHeaderHidden = recoveryHeader?.hidden, recoveryViewHidden = recoveryView?.hidden;
+        const confirmHeaderHidden = confirmHeader?.hidden, confirmViewHidden = confirmView?.hidden;
+        const previousWidth = recoveryContent.style.width;
+        const previousHeight = recoveryContent.style.height;
+        if (recoveryHeader) recoveryHeader.hidden = false;
+        if (recoveryView) recoveryView.hidden = false;
+        if (confirmHeader) confirmHeader.hidden = true;
+        if (confirmView) confirmView.hidden = true;
+        recoveryContent.style.width = '';
+        recoveryContent.style.height = 'auto';
         if (firstStep) firstStep.style.display = 'block';
         if (successStep) successStep.style.display = 'none';
         const frame = {width: recoveryContent.offsetWidth, height: recoveryContent.offsetHeight};
         if (firstStep) firstStep.style.display = firstDisplay;
         if (successStep) successStep.style.display = successDisplay;
+        recoveryContent.style.width = previousWidth;
+        recoveryContent.style.height = previousHeight;
+        if (recoveryHeader) recoveryHeader.hidden = recoveryHeaderHidden;
+        if (recoveryView) recoveryView.hidden = recoveryViewHidden;
+        if (confirmHeader) confirmHeader.hidden = confirmHeaderHidden;
+        if (confirmView) confirmView.hidden = confirmViewHidden;
         if (frame.width > 0 && frame.height > 0) {
+            recoveryContent.style.width = `${frame.width}px`;
+            recoveryContent.style.height = `${frame.height}px`;
             dialog.style.width = `${frame.width}px`;
             dialog.style.height = `${frame.height}px`;
         }
+        return frame;
+    }
+    async function closePasskeyDialog() {
+        if (!dialog.open || dialog.dataset.state === 'closing') return;
+        controller?.abort();
+        window.SimpleWebAuthnBrowser?.WebAuthnAbortService?.cancelCeremony();
+        dialog.dataset.state = 'closing';
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            await new Promise(resolve => setTimeout(resolve, 220));
+        }
+        if (dialog.open) dialog.close();
     }
     function display(title, description, mode = 'desktop', state = 'waiting') {
         byId('passkey-heading').textContent = title;
@@ -133,6 +162,9 @@
         };
     }
     function showConfirmation(flow) {
+        const frame = matchRecoveryFrame();
+        const confirmationSheet = confirmModal.querySelector('.modal-content');
+        if (confirmationSheet && frame.height > 0) confirmationSheet.style.height = `${frame.height}px`;
         const identity = flow.identity;
         byId('passkey-confirm-name').textContent = identity.name;
         byId('passkey-confirm-initials').textContent = identity.initials || 'H';
@@ -256,7 +288,11 @@
     trigger.addEventListener('focus', warmAuthentication);
     trigger.onclick = () => desktop();
     retry.onclick = () => desktop(true);
-    byId('passkey-close').onclick = () => dialog.close();
+    byId('passkey-close').onclick = closePasskeyDialog;
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        closePasskeyDialog();
+    });
     byId('passkey-confirm-continue').onclick = async () => {
         if (!pendingLogin || confirmationBusy) return;
         const flow = pendingLogin;
@@ -298,11 +334,22 @@
     byId('passkey-confirm-close').onclick = rejectConfirmation;
     let resizeFrame = 0;
     window.addEventListener('resize', () => {
-        if (!dialog.open) return;
+        if (!dialog.open && !confirmModal.classList.contains('active')) return;
         cancelAnimationFrame(resizeFrame);
-        resizeFrame = requestAnimationFrame(matchRecoveryFrame);
+        resizeFrame = requestAnimationFrame(() => {
+            const frame = matchRecoveryFrame();
+            if (confirmModal.classList.contains('active') && frame.height > 0) {
+                confirmModal.querySelector('.modal-content').style.height = `${frame.height}px`;
+            }
+        });
     }, {passive:true});
-    document.fonts?.ready?.then(() => { if (dialog.open) matchRecoveryFrame(); });
+    document.fonts?.ready?.then(() => {
+        if (!dialog.open && !confirmModal.classList.contains('active')) return;
+        const frame = matchRecoveryFrame();
+        if (confirmModal.classList.contains('active') && frame.height > 0) {
+            confirmModal.querySelector('.modal-content').style.height = `${frame.height}px`;
+        }
+    });
     function cleanup() {
         controller?.abort();
         window.SimpleWebAuthnBrowser?.WebAuthnAbortService?.cancelCeremony();

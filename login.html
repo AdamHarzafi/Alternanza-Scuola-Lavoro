@@ -545,11 +545,11 @@
         }
     </style>
     <link rel="stylesheet" href="modern.css?v=20261103-footer-active-link-underline-v1">
-    <link rel="stylesheet" href="login-modern.css?v=20261207-passkey-unified-card-v1">
+    <link rel="stylesheet" href="login-modern.css?v=20261207-passkey-same-frame-v2">
     <script defer src="site-motion.js?v=20261108-direct-entry-v2"></script>
     <link rel="stylesheet" href="fonts.css?v=20261027-hero-display-font-fix-v1">
     <link rel="stylesheet" href="page-design.css?v=20261108-unified-display-titles-v1">
-    <link rel="stylesheet" href="passkeys.css?v=20261207-passkey-unified-card-v1">
+    <link rel="stylesheet" href="passkeys.css?v=20261207-passkey-same-frame-v2">
 </head>
 <body class="auth-page">
     <!-- Sfondo -->
@@ -734,7 +734,7 @@
     <dialog id="passkey-dialog" aria-labelledby="passkey-brand passkey-heading" aria-describedby="passkey-help">
         <header class="pk-bar">
             <h2 id="passkey-brand"><img src="IMMAGINI/LOGO-PASSKEY.webp" alt="" width="32" height="32">Passkeys</h2>
-            <button type="button" id="passkey-close" aria-label="Chiudi" autofocus>×</button>
+            <button type="button" id="passkey-close" aria-label="Chiudi" autofocus><svg viewBox="10 10 16 16" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="m 20.1211 18 l 3.4395 -3.4395 c 0.5859 -0.5854 0.5859 -1.5356 0 -2.1211 c -0.5859 -0.5859 -1.5352 -0.5859 -2.1211 0 l -3.4395 3.4395 l -3.4395 -3.4395 c -0.5859 -0.5859 -1.5352 -0.5859 -2.1211 0 c -0.5859 0.5854 -0.5859 1.5356 0 2.1211 l 3.4395 3.4395 l -3.4395 3.4395 c -0.5859 0.5854 -0.5859 1.5356 0 2.1211 c 0.293 0.293 0.6768 0.4395 1.0605 0.4395 s 0.7676 -0.1465 1.0605 -0.4395 l 3.4395 -3.4395 l 3.4395 3.4395 c 0.293 0.293 0.6768 0.4395 1.0605 0.4395 s 0.7676 -0.1465 1.0605 -0.4395 c 0.5859 -0.5854 0.5859 -1.5356 0 -2.1211 l -3.4395 -3.4395 Z"/></svg></button>
         </header>
         <div class="pk-stage">
             <div class="pk-orbit"><div id="passkey-art"><img src="IMMAGINI/LOGO-PASSKEY.webp" alt="" width="80" height="80"></div></div>
@@ -773,7 +773,7 @@
                 <h2 id="passkey-confirm-title">Vuoi accedere sul web?</h2>
                 <div class="passkey-confirm-card" aria-label="Account che sta accedendo">
                     <section class="passkey-confirm-section" aria-label="Dettagli account">
-                        <span class="passkey-confirm-eyebrow">ACCESSO COME</span>
+                        <span class="passkey-confirm-eyebrow">ACCEDI COME</span>
                         <div class="passkey-confirm-identity">
                             <span id="passkey-confirm-initials" class="passkey-confirm-avatar" aria-hidden="true">H</span>
                             <img id="passkey-confirm-photo" class="passkey-confirm-avatar" alt="" hidden>
@@ -807,7 +807,7 @@
     <script defer src="account-settings-model.js?v=20261108-account-pdf-v1"></script>
     <script defer src="account-preferences.js?v=20261106-profile-photo-v4"></script>
     <script defer src="login.js?v=20261207-passkeys"></script>
-    <script defer src="passkeys.js?v=20261207-passkey-unified-card-v1"></script>
+    <script defer src="passkeys.js?v=20261207-passkey-same-frame-v2"></script>
 </body>
 </html>
 

@@ -62,19 +62,31 @@ const {once} = require('node:events');
             const passkey=document.querySelector('#passkey-dialog');
             const recovery=document.querySelector('#forgot-sheet-modal .modal-content');
             const style=getComputedStyle(document.querySelector('#passkey-dialog'));
-            return {passkey:{width:passkey.offsetWidth,height:passkey.offsetHeight},recovery:{width:recovery.offsetWidth,height:recovery.offsetHeight},color:style.color,radius:style.borderRadius,scheme:style.colorScheme,background:style.backgroundImage};
+            return {passkey:{width:passkey.offsetWidth,height:passkey.offsetHeight},recovery:{width:recovery.offsetWidth,height:recovery.offsetHeight},color:style.color,radius:style.borderRadius,scheme:style.colorScheme,background:style.backgroundColor};
         });
         assert.ok(Math.abs(desktopFrame.passkey.width-desktopFrame.recovery.width)<1 && Math.abs(desktopFrame.passkey.height-desktopFrame.recovery.height)<1,
             'il popup passkey ha le stesse dimensioni del riquadro di recupero su desktop');
         assert.equal(desktopFrame.color,'rgb(29, 29, 31)','il popup passkey usa il tema chiaro');
         assert.equal(desktopFrame.radius,'48px','il popup passkey usa lo stesso raggio desktop del recupero');
         assert.equal(desktopFrame.scheme,'light');
-        assert.ok(desktopFrame.background.startsWith('linear-gradient'),'il popup usa lo stesso fondo chiaro sfumato');
+        assert.equal(desktopFrame.background,'rgb(242, 242, 247)','i popup usano il grigio Apple dei campi account');
         await desktop.locator('#passkey-confirm-view').waitFor({state:'visible',timeout:15000});
         assert.equal(await desktop.locator('#passkey-confirm-title').innerText(),'Vuoi accedere sul web?');
         assert.equal(await desktop.locator('#passkey-confirm-name').innerText(),user.displayName);
         assert.equal(await desktop.locator('.passkey-confirm-card').count(),1,'account e sito condividono un solo riquadro');
         assert.equal(await desktop.locator('.passkey-confirm-divider').count(),1,'una linea divide le due sezioni');
+        assert.equal(await desktop.locator('.passkey-confirm-eyebrow').first().innerText(),'ACCEDI COME');
+        assert.equal(await desktop.locator('.passkey-confirm-eyebrow').nth(1).innerText(),'SUL WEB');
+        const sameClose=await desktop.evaluate(()=>[
+            document.querySelector('#passkey-close svg path').getAttribute('d'),
+            document.querySelector('#forgot-sheet-close svg path').getAttribute('d'),
+            document.querySelector('#passkey-confirm-close svg path').getAttribute('d')
+        ]);
+        assert.equal(new Set(sameClose).size,1,'tutte le finestre condividono la X del recupero accesso');
+        const confirmFrame=await desktop.locator('#forgot-sheet-modal .modal-content').evaluate(el=>({width:el.offsetWidth,height:el.offsetHeight,background:getComputedStyle(el).backgroundColor}));
+        assert.ok(Math.abs(confirmFrame.width-desktopFrame.recovery.width)<1 && Math.abs(confirmFrame.height-desktopFrame.recovery.height)<1,
+            'la conferma passkey conserva le stesse dimensioni del recupero');
+        assert.equal(confirmFrame.background,'rgb(242, 242, 247)','la conferma passkey usa il fondo grigio Apple');
         const actionRadii=await desktop.evaluate(()=>[
             getComputedStyle(document.querySelector('#passkey-confirm-continue')).borderRadius,
             getComputedStyle(document.querySelector('#passkey-confirm-decline')).borderRadius
@@ -95,11 +107,12 @@ const {once} = require('node:events');
             const passkey=document.querySelector('#passkey-dialog');
             const recovery=document.querySelector('#forgot-sheet-modal .modal-content');
             const style=getComputedStyle(passkey);
-            return {passkey:{width:passkey.offsetWidth,height:passkey.offsetHeight},recovery:{width:recovery.offsetWidth,height:recovery.offsetHeight},radius:style.borderRadius};
+            return {passkey:{width:passkey.offsetWidth,height:passkey.offsetHeight},recovery:{width:recovery.offsetWidth,height:recovery.offsetHeight},radius:style.borderRadius,background:style.backgroundColor};
         });
         assert.ok(Math.abs(mobileFrame.passkey.width-mobileFrame.recovery.width)<1 && Math.abs(mobileFrame.passkey.height-mobileFrame.recovery.height)<1,
             'il popup passkey ha le stesse dimensioni del riquadro di recupero su mobile');
         assert.equal(mobileFrame.radius,'36px','il popup passkey usa lo stesso raggio mobile del recupero');
+        assert.equal(mobileFrame.background,'rgb(242, 242, 247)','il fondo grigio Apple resta coerente su mobile');
         await desktop.locator('#passkey-confirm-view').waitFor({state:'visible',timeout:15000});
         await desktop.locator('#passkey-confirm-continue').click();
         await desktop.waitForURL('**/dashboard.html',{timeout:15000});
