@@ -60,6 +60,21 @@
     const status = byId('passkey-login-status');
     let controller, authRequestPromise, keepResultOnDialogClose = false;
     let pendingLogin = null, confirmationBusy = false;
+    function matchRecoveryFrame() {
+        const recoveryContent = confirmModal?.querySelector('.modal-content');
+        if (!recoveryContent) return;
+        const firstStep = byId('otp-step-1'), successStep = byId('otp-step-3');
+        const firstDisplay = firstStep?.style.display, successDisplay = successStep?.style.display;
+        if (firstStep) firstStep.style.display = 'block';
+        if (successStep) successStep.style.display = 'none';
+        const frame = {width: recoveryContent.offsetWidth, height: recoveryContent.offsetHeight};
+        if (firstStep) firstStep.style.display = firstDisplay;
+        if (successStep) successStep.style.display = successDisplay;
+        if (frame.width > 0 && frame.height > 0) {
+            dialog.style.width = `${frame.width}px`;
+            dialog.style.height = `${frame.height}px`;
+        }
+    }
     function display(title, description, mode = 'desktop', state = 'waiting') {
         byId('passkey-heading').textContent = title;
         help.textContent = description;
@@ -75,7 +90,11 @@
     function reset() {
         controller?.abort();
         controller = new AbortController();
-        if (!dialog.open) dialog.showModal();
+        matchRecoveryFrame();
+        if (!dialog.open) {
+            dialog.showModal();
+            requestAnimationFrame(matchRecoveryFrame);
+        }
         return controller.signal;
     }
     function clearPortalState() {
@@ -277,6 +296,13 @@
     }
     byId('passkey-confirm-decline').onclick = rejectConfirmation;
     byId('passkey-confirm-close').onclick = rejectConfirmation;
+    let resizeFrame = 0;
+    window.addEventListener('resize', () => {
+        if (!dialog.open) return;
+        cancelAnimationFrame(resizeFrame);
+        resizeFrame = requestAnimationFrame(matchRecoveryFrame);
+    }, {passive:true});
+    document.fonts?.ready?.then(() => { if (dialog.open) matchRecoveryFrame(); });
     function cleanup() {
         controller?.abort();
         window.SimpleWebAuthnBrowser?.WebAuthnAbortService?.cancelCeremony();
