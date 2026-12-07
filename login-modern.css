@@ -3654,6 +3654,8 @@ body.auth-page {
 #forgot-sheet-modal .passkey-confirm-view {
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
     gap: 14px;
     padding-top: 20px;
 }
@@ -3767,7 +3769,12 @@ body.auth-page {
 #forgot-sheet-modal .passkey-confirm-decline:hover:not(:disabled) { background: #dedfe4; }
 #forgot-sheet-modal .passkey-confirm-actions button:focus-visible { outline: 3px solid #1683ed; outline-offset: 3px; }
 #forgot-sheet-modal .passkey-confirm-actions button:disabled { opacity: .58; cursor: wait; }
-#forgot-sheet-modal.passkey-confirm-mode .modal-content { transition: none; }
+#forgot-sheet-modal.passkey-confirm-mode .modal-content {
+    display: flex;
+    flex-direction: column;
+    transition: none;
+}
+#forgot-sheet-modal .passkey-confirm-actions { margin-top: auto; }
 #forgot-sheet-modal.passkey-confirm-mode.active .modal-content { animation: passkey-confirm-rise .48s cubic-bezier(.2,.82,.22,1) both; }
 #forgot-sheet-modal.passkey-confirm-mode.is-closing .modal-content { animation: passkey-confirm-dismiss .27s cubic-bezier(.4,0,.8,.2) both; }
 #forgot-sheet-modal.passkey-confirm-mode.is-closing { opacity: 0; }
