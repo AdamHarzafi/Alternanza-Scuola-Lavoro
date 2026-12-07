@@ -27,6 +27,7 @@
     <script defer src="account-profile-photo.js?v=20261106-profile-photo-v4"></script>
     <script defer src="account-pdf.js?v=20261108-account-pdf-v1"></script>
     <script defer src="account-settings.js?v=20261109-student-photo-visibility-v1"></script>
+    <script defer src="passkeys.js"></script>
 </head>
 <body class="account-privacy-page settings-page">
     <svg class="settings-icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -101,6 +102,12 @@
                         <div><dt>Ultimo accesso</dt><dd id="settings-last-login"></dd></div>
                     </dl>
                     <p class="settings-caption" id="settings-provider-note" hidden>Per modificare le credenziali, usa le impostazioni del servizio con cui accedi.</p>
+                    <div class="settings-action-section">
+                        <h3>Passkeys</h3>
+                        <div class="settings-group settings-action-group"><button class="settings-action-row" id="passkey-register" type="button">Crea una passkey</button></div>
+                        <p class="settings-caption">Salvala sul telefono per autorizzare l’accesso al computer.</p>
+                        <p class="settings-action-status" id="passkey-enroll-status" role="status"></p>
+                    </div>
                     <div class="settings-action-section" id="settings-password-action" hidden>
                         <h3>Password</h3>
                         <div class="settings-group settings-action-group"><button class="settings-action-row" id="settings-reset-password" type="button">Modifica password</button></div>

@@ -1,0 +1,25 @@
+{
+  "name": "harzafi-fsl-passkeys",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test flow.test.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "14.1.0",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.2.0",
+    "firebase-admin": "^13.6.0",
+    "jose": "^6.3.0"
+  },
+  "devDependencies": {
+    "@simplewebauthn/browser": "14.0.0",
+    "jsqr": "1.4.0",
+    "pngjs": "7.0.0",
+    "qrcode-generator": "2.0.4"
+  }
+}

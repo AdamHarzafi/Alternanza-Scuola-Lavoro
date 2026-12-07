@@ -1,0 +1,13 @@
+{
+  "name": "harzafi-fsl-passkeys",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-13",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "52bc898c3039afd4fc776dec6e5570e7",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {"FSL_ORIGIN":"https://adamharzafi.github.io"},
+  "durable_objects": {"bindings":[{"name":"REGISTRY","class_name":"PasskeyRegistry"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["PasskeyRegistry"]}],
+  "ratelimits": [{"name":"START_LIMIT","namespace_id":"4701","simple":{"limit":20,"period":60}},{"name":"REQUEST_LIMIT","namespace_id":"4702","simple":{"limit":180,"period":60}}]
+}

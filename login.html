@@ -549,6 +549,7 @@
     <script defer src="site-motion.js?v=20261108-direct-entry-v2"></script>
     <link rel="stylesheet" href="fonts.css?v=20261027-hero-display-font-fix-v1">
     <link rel="stylesheet" href="page-design.css?v=20261108-unified-display-titles-v1">
+    <link rel="stylesheet" href="passkeys.css">
 </head>
 <body class="auth-page">
     <!-- Sfondo -->
@@ -606,12 +607,7 @@
 
                         <div class="login-actions">
                             <button type="button" id="login-continue" class="btn-gradient">Continua</button>
-                            <button type="button" id="btn-harzafi-id" class="btn-social" aria-controls="hid-modal">
-                                <img src="IMMAGINI/LOGO%20HARZAFI%20NERO.webp" alt="" width="80" height="32">
-                                <span class="harzafi-id-separator" aria-hidden="true"></span>
-                                <span class="harzafi-id-label">Accedi con Harzafi ID</span>
-                                <svg class="harzafi-id-arrow" width="18" height="24" viewBox="0 0 18 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 5 7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            </button>
+                            <button type="button" id="passkey-open" class="btn-social" aria-haspopup="dialog" aria-controls="passkey-dialog"><img src="IMMAGINI/LOGO-PASSKEY.webp" alt="" width="24" height="24">Accedi con passkey</button>
                         </div>
                     </div>
                     <div id="login-password-step" class="login-step" hidden>
@@ -734,31 +730,27 @@
 
     <!-- ── Modali (HID, Recupero Password) ── -->
 
-    <!-- Modale Harzafi ID -->
-    <div id="hid-modal" class="modal-overlay bottom-sheet" role="dialog" aria-modal="true" aria-label="Accedi con Harzafi ID">
-        <div class="modal-content">
-            <div class="hid-modal-header"><span>Harzafi ID</span><button type="button" id="hid-close-btn" class="close-btn" aria-label="Chiudi Harzafi ID"><svg viewBox="10 10 16 16" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="m 20.1211 18 l 3.4395 -3.4395 c 0.5859 -0.5854 0.5859 -1.5356 0 -2.1211 c -0.5859 -0.5859 -1.5352 -0.5859 -2.1211 0 l -3.4395 3.4395 l -3.4395 -3.4395 c -0.5859 -0.5859 -1.5352 -0.5859 -2.1211 0 c -0.5859 0.5854 -0.5859 1.5356 0 2.1211 l 3.4395 3.4395 l -3.4395 3.4395 c -0.5859 0.5854 -0.5859 1.5356 0 2.1211 c 0.293 0.293 0.6768 0.4395 1.0605 0.4395 s 0.7676 -0.1465 1.0605 -0.4395 l 3.4395 -3.4395 l 3.4395 3.4395 c 0.293 0.293 0.6768 0.4395 1.0605 0.4395 s 0.7676 -0.1465 1.0605 -0.4395 c 0.5859 -0.5854 0.5859 -1.5352 0 -2.1211 l -3.4395 -3.4395 Z"/></svg></button></div>
-            <div class="bottom-sheet-body">
-                <div id="hid-scan-view">
-                    <div class="hid-service"><div class="hid-service-logo"><img src="IMMAGINI/LOGO%20HARZAFI%20NERO.webp" alt="Harzafi"></div><p>Accedi al tuo Harzafi Account per <span class="hid-site-address">adamharzafi.github.io/Alternanza-Scuola-Lavoro/</span></p></div>
-                    <div class="hid-scan-card"><img src="IMMAGINI/NFC-LOGO.webp" decoding="async" alt=""><div><h2>Pronto per la scansione</h2><p>Avvicina la tua Harzafi Card al dispositivo e mantienila in posizione per consentirne la lettura.</p></div></div>
-                    <div class="hid-scan-action"><button type="button" class="hid-wait-button" disabled aria-label="In attesa della Harzafi Card"><span data-apple-spinner="inline" aria-hidden="true"></span></button></div>
-                    <a id="hid-open-manual" href="#" class="hid-manual-link">Usa l’HID</a>
-                </div>
-                <div id="hid-manual-view" style="display:none;">
-                    <h2>Il tuo Harzafi ID.</h2>
-                    <p class="hid-description">Inserisci il tuo codice univoco di 24 caratteri.</p>
-                    <div class="input-group">
-                        <label for="hid-input">Codice Harzafi ID</label>
-                        <input type="text" id="hid-input" class="apple-input" placeholder="Inserisci il codice" maxlength="24" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="hid-error">
-                        <div class="error-msg" id="hid-error" role="status">HID non valido. Riprova.</div>
-                    </div>
-                    <button type="button" id="hid-submit-btn" class="btn-gradient">Verifica e accedi</button>
-                    <button type="button" id="hid-back-btn" class="btn-text">← Torna alla scansione</button>
-                </div>
-            </div>
+    <dialog id="passkey-dialog" aria-labelledby="passkey-brand" aria-describedby="passkey-help">
+        <header class="pk-bar">
+            <h2 id="passkey-brand"><img src="IMMAGINI/LOGO-PASSKEY.webp" alt="" width="32" height="32">Passkeys</h2>
+            <button type="button" id="passkey-close" aria-label="Chiudi" autofocus>×</button>
+        </header>
+        <div class="pk-stage">
+            <div class="pk-orbit"><div id="passkey-art"><img src="IMMAGINI/LOGO-PASSKEY.webp" alt="" width="80" height="80"></div></div>
         </div>
-    </div>
+        <div class="pk-details">
+            <h3 id="passkey-heading">Accedi con passkey</h3>
+            <p id="passkey-help" role="status" aria-live="polite"></p>
+            <output id="pair-code" aria-label="Codice da inserire sul telefono" hidden></output>
+            <form id="pair-form" hidden>
+                <label for="pair-input">Codice mostrato sul computer</label>
+                <input id="pair-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off" placeholder="000000">
+                <button class="pk-action" type="submit">Autorizza con passkey</button>
+            </form>
+            <button type="button" class="pk-action" id="pair-retry" hidden>Genera un nuovo codice</button>
+            <button type="button" class="pk-link" id="pair-back">Torna al login</button>
+        </div>
+    </dialog>
     <!-- Modale Recupero Password -->
     <div id="forgot-sheet-modal" class="modal-overlay bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="recovery-heading">
         <div class="modal-content">
@@ -786,7 +778,8 @@
     <script defer src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check-compat.js"></script>
     <script defer src="auth-session.js?v=20261025-account-nav-v1"></script>
-    <script defer src="login.js?v=20261108-ios14-loaders-v1"></script>
+    <script defer src="login.js?v=20261207-passkeys"></script>
+    <script defer src="passkeys.js"></script>
 </body>
 </html>
 
