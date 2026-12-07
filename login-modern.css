@@ -3666,12 +3666,15 @@ body.auth-page {
     text-align: center;
 }
 #forgot-sheet-modal .passkey-confirm-card {
-    padding: 17px 18px;
+    padding: 0;
+    overflow: hidden;
     border: 1px solid #ffffffad;
-    border-radius: 24px;
+    border-radius: 26px;
     background: linear-gradient(145deg, #ffffffc9, #f8f9fc99);
     box-shadow: inset 0 1px 1px #fff, 0 5px 16px #30394d08;
 }
+#forgot-sheet-modal .passkey-confirm-section { padding: 17px 18px; }
+#forgot-sheet-modal .passkey-confirm-divider { height: 1px; margin: 0 18px; background: #d7d9de; }
 #forgot-sheet-modal .passkey-confirm-eyebrow {
     display: block;
     margin-bottom: 12px;
@@ -3733,7 +3736,7 @@ body.auth-page {
 #forgot-sheet-modal .passkey-confirm-actions { display: grid; gap: 9px; margin-top: 3px; }
 #forgot-sheet-modal .passkey-confirm-actions .recovery-primary {
     min-height: 50px;
-    border-radius: 12px;
+    border-radius: 999px;
     background: #0a84ff;
     font-size: 15px;
     font-weight: 650;
@@ -3746,7 +3749,7 @@ body.auth-page {
     min-height: 48px;
     padding: 11px 16px;
     border: 1px solid #ffffff9e;
-    border-radius: 15px;
+    border-radius: 999px;
     color: #42444a;
     background: #e8e9edb8;
     font: inherit;
@@ -3776,7 +3779,9 @@ body.auth-page {
 #login-page-wrapper #passkey-login-status[hidden] { display: none !important; }
 @media (max-width: 600px) {
     #forgot-sheet-modal .passkey-confirm-view { gap: 12px; padding-top: 18px; }
-    #forgot-sheet-modal .passkey-confirm-card { padding: 15px; border-radius: 21px; }
+    #forgot-sheet-modal .passkey-confirm-card { border-radius: 23px; }
+    #forgot-sheet-modal .passkey-confirm-section { padding: 15px; }
+    #forgot-sheet-modal .passkey-confirm-divider { margin-inline: 15px; }
     #forgot-sheet-modal .passkey-confirm-avatar { flex-basis: 48px; width: 48px; height: 48px; }
     #forgot-sheet-modal .passkey-confirm-view > h2 { font-size: 25px; }
 }

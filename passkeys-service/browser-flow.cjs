@@ -54,6 +54,7 @@ const {once} = require('node:events');
         await desktop.getByText('Passkey creata.',{exact:false}).waitFor({timeout:15000});
         await desktop.goto(origin+'/login.html');
         assert.equal(await desktop.locator('#passkey-dialog').isVisible(),false,'la schermata Passkeys resta chiusa prima del click');
+        assert.equal(await desktop.locator('#passkey-open').evaluate(button=>getComputedStyle(button).borderRadius),'999px','anche il pulsante d’ingresso passkey è a pillola');
         await desktop.locator('#passkey-open').click();
         await desktop.locator('#passkey-dialog').waitFor({state:'visible'});
         assert.equal(await desktop.locator('#pair-code').count(),0,'il telefono non usa il QR applicativo Harzafi');
@@ -72,6 +73,13 @@ const {once} = require('node:events');
         await desktop.locator('#passkey-confirm-view').waitFor({state:'visible',timeout:15000});
         assert.equal(await desktop.locator('#passkey-confirm-title').innerText(),'Vuoi accedere sul web?');
         assert.equal(await desktop.locator('#passkey-confirm-name').innerText(),user.displayName);
+        assert.equal(await desktop.locator('.passkey-confirm-card').count(),1,'account e sito condividono un solo riquadro');
+        assert.equal(await desktop.locator('.passkey-confirm-divider').count(),1,'una linea divide le due sezioni');
+        const actionRadii=await desktop.evaluate(()=>[
+            getComputedStyle(document.querySelector('#passkey-confirm-continue')).borderRadius,
+            getComputedStyle(document.querySelector('#passkey-confirm-decline')).borderRadius
+        ]);
+        assert.deepEqual(actionRadii,['999px','999px'],'entrambi i pulsanti d’azione sono a pillola');
         assert.equal(await desktop.url().endsWith('/login.html'),true,'la dashboard non si apre prima della conferma');
         await desktop.setViewportSize({width:390,height:844});
         await desktop.waitForTimeout(450);
