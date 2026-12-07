@@ -38,7 +38,7 @@ const {once} = require('node:events');
                 user.getIdToken=async()=>'fixture-id';
                 const auth={currentUser:sessionStorage.getItem('testPasswordSignIn')==='1'?user:null,signInWithCustomToken:async token=>{
                     if(token!=='fixture-custom-token')throw Error('wrong token');sessionStorage.setItem('signed','1');auth.currentUser=user;return {user};
-                },signOut:async()=>{auth.currentUser=null;}};
+                },signOut:async()=>{sessionStorage.removeItem('signed');auth.currentUser=null;}};
                 window.HarzafiSession={auth};window.auth=auth;window.firebase={apps:[{}],auth:()=>auth,firestore:()=>({})};
             `});
             if(url.pathname==='/account-settings.js') return route.fulfill({contentType:'text/javascript',body:"document.querySelectorAll('[hidden]').forEach(x=>x.hidden=false)"});
@@ -57,8 +57,24 @@ const {once} = require('node:events');
         await desktop.locator('#passkey-open').click();
         await desktop.locator('#passkey-dialog').waitFor({state:'visible'});
         assert.equal(await desktop.locator('#pair-code').count(),0,'il telefono non usa il QR applicativo Harzafi');
+        await desktop.locator('#passkey-confirm-view').waitFor({state:'visible',timeout:15000});
+        assert.equal(await desktop.locator('#passkey-confirm-title').innerText(),'Vuoi accedere sul web?');
+        assert.equal(await desktop.locator('#passkey-confirm-name').innerText(),user.displayName);
+        assert.equal(await desktop.url().endsWith('/login.html'),true,'la dashboard non si apre prima della conferma');
+        await desktop.setViewportSize({width:390,height:844});
+        await desktop.waitForTimeout(450);
+        const mobileSheet=await desktop.locator('#forgot-sheet-modal .modal-content').boundingBox();
+        assert.ok(mobileSheet && mobileSheet.x>=0 && mobileSheet.x+mobileSheet.width<=390 && mobileSheet.height<=844,
+            'la conferma resta interamente visibile su uno schermo mobile');
+        await desktop.locator('#passkey-confirm-decline').click();
+        await desktop.getByText('Richiesta rifiutata.',{exact:false}).waitFor({state:'visible'});
+        assert.equal(await desktop.evaluate(()=>sessionStorage.getItem('signed')),null,'il rifiuto chiude la sessione Firebase');
+        await desktop.setViewportSize({width:1280,height:720});
+        await desktop.locator('#passkey-open').click();
+        await desktop.locator('#passkey-confirm-view').waitFor({state:'visible',timeout:15000});
+        await desktop.locator('#passkey-confirm-continue').click();
         await desktop.waitForURL('**/dashboard.html',{timeout:15000});
         assert.equal(await desktop.evaluate(()=>sessionStorage.getItem('harzafi_user_uid')),user.uid);
-        console.log('PASS: passkey WebAuthn registrata, challenge firmato, assertion verificata e dashboard raggiunta dal PC. Firebase simulato.');
+        console.log('PASS: passkey verificata; rifiuto annulla la sessione; la dashboard si apre solo dopo Continua. Firebase simulato.');
     } finally {await browser.close();server.close();service.locals.store.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

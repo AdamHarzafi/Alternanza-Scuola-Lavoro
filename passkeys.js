@@ -52,7 +52,14 @@
     if (!dialog) return;
     const art = byId('passkey-art'), logo = art.firstElementChild, help = byId('passkey-help'),
         retry = byId('pair-retry'), trigger = byId('passkey-open');
-    let controller, authRequestPromise;
+    const confirmModal = byId('forgot-sheet-modal');
+    const recoveryHeader = byId('recovery-heading')?.closest('.hid-modal-header');
+    const confirmHeader = byId('passkey-confirm-header');
+    const recoveryView = byId('shared-otp-view');
+    const confirmView = byId('passkey-confirm-view');
+    const status = byId('passkey-login-status');
+    let controller, authRequestPromise, keepResultOnDialogClose = false;
+    let pendingLogin = null, confirmationBusy = false;
     function display(title, description, mode = 'desktop', state = 'waiting') {
         byId('passkey-heading').textContent = title;
         help.textContent = description;
@@ -70,6 +77,85 @@
         controller = new AbortController();
         if (!dialog.open) dialog.showModal();
         return controller.signal;
+    }
+    function clearPortalState() {
+        for (const key of ['harzafi_user', 'harzafi_user_uid', 'harzafi_user_role', 'harzafi_student_profile_id']) {
+            sessionStorage.removeItem(key);
+        }
+    }
+    function initialsOf(name) {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        const first = value => Array.from(value)[0] || '';
+        return (first(parts[0] || 'H') + (parts.length > 1 ? first(parts.at(-1)) : '')).toLocaleUpperCase('it-IT');
+    }
+    async function resolveIdentity(user) {
+        let profile = null, preferences = {};
+        const settings = window.HarzafiAccountSettings;
+        const preferenceModel = window.HarzafiAccountPreferences;
+        if (settings?.loadProfile && window.db) {
+            try { profile = await settings.loadProfile(window.db, user); } catch (_) { /* use the Firebase account name */ }
+        }
+        if (preferenceModel?.load && window.db) {
+            try { preferences = await preferenceModel.load(window.db, user); } catch (_) { /* photo and custom name are optional */ }
+        }
+        let identity;
+        if (profile && settings?.describe) {
+            try { identity = settings.describe(user, profile, preferences); } catch (_) { /* fall back below */ }
+        }
+        const name = identity?.name || user.displayName?.trim() || user.email?.split('@')[0] || 'Account Harzafi';
+        const photo = typeof identity?.photoData === 'string' ? identity.photoData : preferences.photoData;
+        return {
+            name,
+            initials: identity?.initials || initialsOf(name),
+            photoData: typeof photo === 'string' && photo.length <= 180000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo) ? photo : '',
+            role: identity?.role || profile?.role || '',
+            profileId: identity?.profileId || profile?.id || '',
+            email: user.email?.trim().toLowerCase() || ''
+        };
+    }
+    function showConfirmation(flow) {
+        const identity = flow.identity;
+        byId('passkey-confirm-name').textContent = identity.name;
+        byId('passkey-confirm-initials').textContent = identity.initials || 'H';
+        const photo = byId('passkey-confirm-photo'), initials = byId('passkey-confirm-initials');
+        photo.onerror = () => { photo.hidden = true; initials.hidden = false; };
+        if (identity.photoData) {
+            photo.src = identity.photoData;
+            photo.hidden = false;
+            initials.hidden = true;
+        } else {
+            photo.removeAttribute('src');
+            photo.hidden = true;
+            initials.hidden = false;
+        }
+        if (status) { status.hidden = true; status.textContent = ''; }
+        recoveryHeader.hidden = true;
+        recoveryView.hidden = true;
+        confirmHeader.hidden = false;
+        confirmView.hidden = false;
+        confirmModal.setAttribute('aria-labelledby', 'passkey-confirm-title');
+        confirmModal.classList.add('passkey-confirm-mode');
+        requestAnimationFrame(() => confirmModal.classList.add('active'));
+    }
+    function restoreRecoverySheet() {
+        confirmModal.classList.remove('active', 'passkey-confirm-mode', 'is-closing');
+        confirmHeader.hidden = true;
+        confirmView.hidden = true;
+        recoveryHeader.hidden = false;
+        recoveryView.hidden = false;
+        confirmModal.setAttribute('aria-labelledby', 'recovery-heading');
+    }
+    async function dismissConfirmation() {
+        confirmModal.classList.add('is-closing');
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!reduced) await new Promise(resolve => setTimeout(resolve, 290));
+        restoreRecoverySheet();
+    }
+    function signOutPending(flow) {
+        clearPortalState();
+        if (flow && window.auth?.currentUser?.uid === flow.user.uid) {
+            Promise.resolve(window.auth.signOut()).catch(() => {});
+        }
     }
     function prepareAuthentication(force = false) {
         if (force || !authRequestPromise) {
@@ -111,14 +197,30 @@
                 if (window.auth.currentUser?.uid === user.uid) await window.auth.signOut();
                 return;
             }
-            displaySuccess();
-            await new Promise(resolve => setTimeout(resolve, 680));
+            const flow = {user, identity: null};
+            pendingLogin = flow;
+            clearPortalState();
+            flow.identity = await resolveIdentity(user);
             if (signal.aborted) {
-                if (window.auth.currentUser?.uid === user.uid) await window.auth.signOut();
+                signOutPending(flow);
+                pendingLogin = null;
                 return;
             }
-            sessionStorage.removeItem('harzafi_access_notice_uid');
-            entraNelPortale(user.displayName || 'Utente');
+            displaySuccess();
+            byId('passkey-heading').textContent = 'Verifica completata';
+            help.textContent = 'Conferma per continuare sul web.';
+            await new Promise(resolve => setTimeout(resolve, 420));
+            if (signal.aborted) {
+                signOutPending(flow);
+                pendingLogin = null;
+                return;
+            }
+            keepResultOnDialogClose = true;
+            dialog.dataset.state = 'closing';
+            await new Promise(resolve => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220));
+            if (dialog.open) dialog.close();
+            controller = null;
+            showConfirmation(flow);
         } catch (error) {
             if (signal.aborted) return;
             authRequestPromise = null;
@@ -136,10 +238,61 @@
     trigger.onclick = () => desktop();
     retry.onclick = () => desktop(true);
     byId('passkey-close').onclick = () => dialog.close();
+    byId('passkey-confirm-continue').onclick = async () => {
+        if (!pendingLogin || confirmationBusy) return;
+        const flow = pendingLogin;
+        confirmationBusy = true;
+        byId('passkey-confirm-continue').disabled = true;
+        byId('passkey-confirm-decline').disabled = true;
+        await dismissConfirmation();
+        pendingLogin = null;
+        confirmationBusy = false;
+        if (window.auth?.currentUser?.uid !== flow.user.uid) {
+            signOutPending(flow);
+            if (status) { status.textContent = 'La sessione non è più attiva. Riprova ad accedere.'; status.hidden = false; }
+            return;
+        }
+        sessionStorage.removeItem('harzafi_access_notice_uid');
+        const profile = flow.identity.role && flow.identity.profileId
+            ? {email: flow.identity.email, role: flow.identity.role, id: flow.identity.profileId}
+            : null;
+        entraNelPortale(flow.identity.name, profile);
+    };
+    async function rejectConfirmation() {
+        if (!pendingLogin || confirmationBusy) return;
+        const flow = pendingLogin;
+        confirmationBusy = true;
+        byId('passkey-confirm-continue').disabled = true;
+        byId('passkey-confirm-decline').disabled = true;
+        pendingLogin = null;
+        signOutPending(flow);
+        await dismissConfirmation();
+        confirmationBusy = false;
+        byId('passkey-confirm-continue').disabled = false;
+        byId('passkey-confirm-decline').disabled = false;
+        if (status) {
+            status.textContent = 'Richiesta rifiutata. Non hai effettuato l’accesso.';
+            status.hidden = false;
+        }
+    }
+    byId('passkey-confirm-decline').onclick = rejectConfirmation;
+    byId('passkey-confirm-close').onclick = rejectConfirmation;
     function cleanup() {
         controller?.abort();
         window.SimpleWebAuthnBrowser?.WebAuthnAbortService?.cancelCeremony();
+        if (pendingLogin) {
+            const flow = pendingLogin;
+            pendingLogin = null;
+            signOutPending(flow);
+        }
     }
-    dialog.addEventListener('close', cleanup);
+    dialog.addEventListener('close', () => {
+        if (keepResultOnDialogClose) {
+            keepResultOnDialogClose = false;
+            window.SimpleWebAuthnBrowser?.WebAuthnAbortService?.cancelCeremony();
+            return;
+        }
+        cleanup();
+    });
     window.addEventListener('pagehide', cleanup);
 })();
