@@ -31,15 +31,11 @@ html:has(#passkey-dialog[open]) { overflow: hidden; }
 #passkey-art { position:relative; display:grid; place-items:center; width:72%; }
 #passkey-art > img:not(.pk-qr-mark) { width:80px; height:80px; object-fit:contain; }
 #passkey-art svg { width:100%; height:auto; display:block; border-radius:7px; background:white; }
-#passkey-art .pk-qr-mark { position:absolute; width:19%; height:auto; aspect-ratio:1; padding:1.6%; object-fit:contain;
-    border-radius:22%; background:#fff; box-shadow:0 2px 10px #0002; }
+#passkey-art .pk-qr-mark { display:none; }
 .pk-details { padding:24px clamp(22px, 5vw, 54px) 25px; text-align:center; background:#1b1b1e; border-top:1px solid #ffffff0f; }
 .pk-details h3 { margin:0; color:inherit; font-size:clamp(23px, 3vw, 34px); line-height:1.12; letter-spacing:-.045em; }
 .pk-details p { max-width:680px; color:#c8c8cf; margin:10px auto 0; font-size:clamp(14px, 1.35vw, 17px); line-height:1.5; }
 .pk-details [hidden] { display:none !important; }
-#pair-code { display:block; width:max-content; margin:15px auto 0; padding:5px 16px 7px; border:1px solid #ffffff1a; border-radius:12px;
-    background:#29292d; color:#fff; font:650 clamp(20px, 2.4vw, 28px)/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.2em; }
-.pk-caption { max-width:460px !important; font-size:14px !important; }
 .pk-action,.pk-link { display:block; margin:17px auto 0; padding:10px 20px; min-height:48px; border:0; border-radius:13px; font:inherit; font-weight:650; cursor:pointer; }
 .pk-action { min-width:min(290px, 100%); background:#f5f5f7; color:#171719; transition:background .16s ease, transform .16s ease; }
 .pk-action:hover:not(:disabled) { background:#fff; transform:translateY(-1px); }
@@ -47,12 +43,11 @@ html:has(#passkey-dialog[open]) { overflow: hidden; }
 .pk-link { color:#a5cfff; background:transparent; font-size:14px; }
 #passkey-dialog[data-mode="desktop"] .pk-bar { padding:22px 28px 0 34px; }
 #passkey-dialog[data-mode="desktop"] .pk-stage { background:radial-gradient(ellipse at center, #303138 0, #222225 67%); }
-#passkey-dialog[data-mode="desktop"] .pk-orbit { width:100%; height:100%; max-height:100%; aspect-ratio:auto; border:0; border-radius:0; background:none; }
-#passkey-dialog[data-mode="desktop"] #passkey-art { width:min(460px, 57vh); max-width:min(60vw, 460px); padding:16px; border-radius:22px; background:#fff; box-shadow:0 18px 55px #0005; }
-#passkey-dialog[data-mode="desktop"] #passkey-art svg { border-radius:0; }
+#passkey-dialog[data-mode="desktop"] .pk-orbit { width:min(280px, 36vw); height:auto; aspect-ratio:1; border-radius:50%; }
+#passkey-dialog[data-mode="desktop"] #passkey-art { width:78%; }
+#passkey-dialog[data-mode="desktop"] #passkey-art > img:not(.pk-qr-mark) { width:min(140px, 18vw); height:auto; }
 #passkey-dialog[data-mode="desktop"] .pk-details { padding-block:24px 32px; }
 #passkey-dialog[data-mode="desktop"] .pk-details h3 { font-size:clamp(27px, 3vw, 40px); }
-#passkey-dialog[data-mode="desktop"] #pair-code { margin-top:14px; }
 @keyframes pk-appear { from { opacity:0; transform:translateY(22px) scale(.99); } to { opacity:1; transform:none; } }
 @media (max-width:680px) {
     #passkey-dialog { width:min(440px, calc(100% - 16px)); height:auto; aspect-ratio:auto; max-height:calc(100dvh - 20px - env(safe-area-inset-bottom));
@@ -64,17 +59,18 @@ html:has(#passkey-dialog[open]) { overflow: hidden; }
     .pk-details { padding:18px 21px max(20px, env(safe-area-inset-bottom)); }
     .pk-details h3 { font-size:25px; }
     .pk-details p { font-size:14px; }
-    #pair-code { font-size:23px; }
     #passkey-dialog[data-mode="desktop"] { width:min(520px, calc(100% - 16px)); height:min(760px, calc(100dvh - 20px)); }
     #passkey-dialog[data-mode="desktop"] .pk-bar { padding:13px 13px 0 18px; }
     #passkey-dialog[data-mode="desktop"] .pk-stage { padding:10px; }
-    #passkey-dialog[data-mode="desktop"] #passkey-art { width:min(74vw, 42dvh); max-width:min(74vw, 360px); padding:12px; border-radius:18px; }
+    #passkey-dialog[data-mode="desktop"] .pk-orbit { width:min(220px, 56vw); }
+    #passkey-dialog[data-mode="desktop"] #passkey-art > img:not(.pk-qr-mark) { width:100px; }
     #passkey-dialog[data-mode="desktop"] .pk-details { padding:16px 18px max(20px, env(safe-area-inset-bottom)); }
 }
 @media (max-height:530px) {
     .pk-stage { padding:6px; }
     .pk-orbit { width:150px; }
     .pk-details { padding-block:12px; }
-    #passkey-dialog[data-mode="desktop"] #passkey-art { width:min(45vh, 290px); }
+    #passkey-dialog[data-mode="desktop"] .pk-orbit { width:min(170px, 35vh); }
+    #passkey-dialog[data-mode="desktop"] #passkey-art > img:not(.pk-qr-mark) { width:76px; }
 }
 @media (prefers-reduced-motion: reduce) { #passkey-dialog[open] { animation:none; } }
