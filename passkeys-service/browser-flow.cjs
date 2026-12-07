@@ -72,6 +72,9 @@ const {once} = require('node:events');
         assert.equal(desktopFrame.background,'rgb(242, 242, 247)','i popup usano il grigio Apple dei campi account');
         await desktop.locator('#passkey-confirm-view').waitFor({state:'visible',timeout:15000});
         assert.equal(await desktop.locator('#passkey-confirm-title').innerText(),'Vuoi accedere sul web?');
+        assert.equal(await desktop.locator('#passkey-dialog').evaluate(dialog=>dialog.open),true,'il popup Passkeys rimane aperto');
+        assert.equal(await desktop.locator('#passkey-confirm-view').evaluate(view=>view.closest('dialog')?.id),'passkey-dialog','la conferma appare dentro lo stesso popup');
+        assert.equal(await desktop.locator('#forgot-sheet-modal').evaluate(modal=>modal.classList.contains('active')),false,'il recupero accesso non si apre come seconda finestra');
         assert.equal(await desktop.locator('#passkey-confirm-name').innerText(),user.displayName);
         assert.equal(await desktop.locator('.passkey-confirm-card').count(),1,'account e sito condividono un solo riquadro');
         assert.equal(await desktop.locator('.passkey-confirm-divider').count(),1,'una linea divide le due sezioni');
@@ -79,11 +82,10 @@ const {once} = require('node:events');
         assert.equal(await desktop.locator('.passkey-confirm-eyebrow').nth(1).innerText(),'SUL WEB');
         const sameClose=await desktop.evaluate(()=>[
             document.querySelector('#passkey-close svg path').getAttribute('d'),
-            document.querySelector('#forgot-sheet-close svg path').getAttribute('d'),
-            document.querySelector('#passkey-confirm-close svg path').getAttribute('d')
+            document.querySelector('#forgot-sheet-close svg path').getAttribute('d')
         ]);
         assert.equal(new Set(sameClose).size,1,'tutte le finestre condividono la X del recupero accesso');
-        const confirmFrame=await desktop.locator('#forgot-sheet-modal .modal-content').evaluate(el=>({width:el.offsetWidth,height:el.offsetHeight,background:getComputedStyle(el).backgroundColor}));
+        const confirmFrame=await desktop.locator('#passkey-dialog').evaluate(el=>({width:el.offsetWidth,height:el.offsetHeight,background:getComputedStyle(el).backgroundColor}));
         assert.ok(Math.abs(confirmFrame.width-desktopFrame.recovery.width)<1 && Math.abs(confirmFrame.height-desktopFrame.recovery.height)<1,
             'la conferma passkey conserva le stesse dimensioni del recupero');
         assert.equal(confirmFrame.background,'rgb(242, 242, 247)','la conferma passkey usa il fondo grigio Apple');

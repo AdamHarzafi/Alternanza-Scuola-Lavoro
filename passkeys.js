@@ -54,7 +54,6 @@
         retry = byId('pair-retry'), trigger = byId('passkey-open');
     const confirmModal = byId('forgot-sheet-modal');
     const recoveryHeader = byId('recovery-heading')?.closest('.hid-modal-header');
-    const confirmHeader = byId('passkey-confirm-header');
     const recoveryView = byId('shared-otp-view');
     const confirmView = byId('passkey-confirm-view');
     const status = byId('passkey-login-status');
@@ -66,12 +65,11 @@
         const firstStep = byId('otp-step-1'), successStep = byId('otp-step-3');
         const firstDisplay = firstStep?.style.display, successDisplay = successStep?.style.display;
         const recoveryHeaderHidden = recoveryHeader?.hidden, recoveryViewHidden = recoveryView?.hidden;
-        const confirmHeaderHidden = confirmHeader?.hidden, confirmViewHidden = confirmView?.hidden;
+        const confirmViewHidden = confirmView?.hidden;
         const previousWidth = recoveryContent.style.width;
         const previousHeight = recoveryContent.style.height;
         if (recoveryHeader) recoveryHeader.hidden = false;
         if (recoveryView) recoveryView.hidden = false;
-        if (confirmHeader) confirmHeader.hidden = true;
         if (confirmView) confirmView.hidden = true;
         recoveryContent.style.width = '';
         recoveryContent.style.height = 'auto';
@@ -84,7 +82,6 @@
         recoveryContent.style.height = previousHeight;
         if (recoveryHeader) recoveryHeader.hidden = recoveryHeaderHidden;
         if (recoveryView) recoveryView.hidden = recoveryViewHidden;
-        if (confirmHeader) confirmHeader.hidden = confirmHeaderHidden;
         if (confirmView) confirmView.hidden = confirmViewHidden;
         if (frame.width > 0 && frame.height > 0) {
             recoveryContent.style.width = `${frame.width}px`;
@@ -109,12 +106,11 @@
         help.textContent = description;
         dialog.dataset.mode = mode;
         dialog.dataset.state = state;
+        dialog.setAttribute('aria-labelledby', 'passkey-brand passkey-heading');
+        dialog.setAttribute('aria-describedby', 'passkey-help');
+        confirmView.hidden = true;
         art.replaceChildren(logo);
         retry.hidden = true;
-    }
-    function displaySuccess() {
-        display('Accesso completato', 'Verifica confermata. La dashboard FSL si apre tra poco.', 'desktop', 'success');
-        art.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m12 24 8 8 16-17" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     }
     function reset() {
         controller?.abort();
@@ -162,9 +158,7 @@
         };
     }
     function showConfirmation(flow) {
-        const frame = matchRecoveryFrame();
-        const confirmationSheet = confirmModal.querySelector('.modal-content');
-        if (confirmationSheet && frame.height > 0) confirmationSheet.style.height = `${frame.height}px`;
+        matchRecoveryFrame();
         const identity = flow.identity;
         byId('passkey-confirm-name').textContent = identity.name;
         byId('passkey-confirm-initials').textContent = identity.initials || 'H';
@@ -180,27 +174,20 @@
             initials.hidden = false;
         }
         if (status) { status.hidden = true; status.textContent = ''; }
-        recoveryHeader.hidden = true;
-        recoveryView.hidden = true;
-        confirmHeader.hidden = false;
         confirmView.hidden = false;
-        confirmModal.setAttribute('aria-labelledby', 'passkey-confirm-title');
-        confirmModal.classList.add('passkey-confirm-mode');
-        requestAnimationFrame(() => confirmModal.classList.add('active'));
-    }
-    function restoreRecoverySheet() {
-        confirmModal.classList.remove('active', 'passkey-confirm-mode', 'is-closing');
-        confirmHeader.hidden = true;
-        confirmView.hidden = true;
-        recoveryHeader.hidden = false;
-        recoveryView.hidden = false;
-        confirmModal.setAttribute('aria-labelledby', 'recovery-heading');
+        dialog.dataset.mode = 'confirm';
+        dialog.dataset.state = 'confirm';
+        dialog.setAttribute('aria-labelledby', 'passkey-brand passkey-confirm-title');
+        dialog.removeAttribute('aria-describedby');
+        requestAnimationFrame(() => byId('passkey-confirm-continue').focus({preventScroll:true}));
     }
     async function dismissConfirmation() {
-        confirmModal.classList.add('is-closing');
+        if (!dialog.open || dialog.dataset.state === 'closing') return;
+        keepResultOnDialogClose = true;
+        dialog.dataset.state = 'closing';
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (!reduced) await new Promise(resolve => setTimeout(resolve, 290));
-        restoreRecoverySheet();
+        if (!reduced) await new Promise(resolve => setTimeout(resolve, 220));
+        if (dialog.open) dialog.close();
     }
     function signOutPending(flow) {
         clearPortalState();
@@ -257,19 +244,6 @@
                 pendingLogin = null;
                 return;
             }
-            displaySuccess();
-            byId('passkey-heading').textContent = 'Verifica completata';
-            help.textContent = 'Conferma per continuare sul web.';
-            await new Promise(resolve => setTimeout(resolve, 420));
-            if (signal.aborted) {
-                signOutPending(flow);
-                pendingLogin = null;
-                return;
-            }
-            keepResultOnDialogClose = true;
-            dialog.dataset.state = 'closing';
-            await new Promise(resolve => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220));
-            if (dialog.open) dialog.close();
             controller = null;
             showConfirmation(flow);
         } catch (error) {
@@ -294,7 +268,7 @@
         closePasskeyDialog();
     });
     byId('passkey-confirm-continue').onclick = async () => {
-        if (!pendingLogin || confirmationBusy) return;
+        if (!pendingLogin || confirmationBusy || dialog.dataset.state === 'closing') return;
         const flow = pendingLogin;
         confirmationBusy = true;
         byId('passkey-confirm-continue').disabled = true;
@@ -314,7 +288,7 @@
         entraNelPortale(flow.identity.name, profile);
     };
     async function rejectConfirmation() {
-        if (!pendingLogin || confirmationBusy) return;
+        if (!pendingLogin || confirmationBusy || dialog.dataset.state === 'closing') return;
         const flow = pendingLogin;
         confirmationBusy = true;
         byId('passkey-confirm-continue').disabled = true;
@@ -331,24 +305,14 @@
         }
     }
     byId('passkey-confirm-decline').onclick = rejectConfirmation;
-    byId('passkey-confirm-close').onclick = rejectConfirmation;
     let resizeFrame = 0;
     window.addEventListener('resize', () => {
-        if (!dialog.open && !confirmModal.classList.contains('active')) return;
+        if (!dialog.open) return;
         cancelAnimationFrame(resizeFrame);
-        resizeFrame = requestAnimationFrame(() => {
-            const frame = matchRecoveryFrame();
-            if (confirmModal.classList.contains('active') && frame.height > 0) {
-                confirmModal.querySelector('.modal-content').style.height = `${frame.height}px`;
-            }
-        });
+        resizeFrame = requestAnimationFrame(matchRecoveryFrame);
     }, {passive:true});
     document.fonts?.ready?.then(() => {
-        if (!dialog.open && !confirmModal.classList.contains('active')) return;
-        const frame = matchRecoveryFrame();
-        if (confirmModal.classList.contains('active') && frame.height > 0) {
-            confirmModal.querySelector('.modal-content').style.height = `${frame.height}px`;
-        }
+        if (dialog.open) matchRecoveryFrame();
     });
     function cleanup() {
         controller?.abort();
