@@ -142,34 +142,14 @@
         verifyCopy.hidden = nativeHelp.hidden = approve.hidden = true;
         return;
     }
-    let options;
-    async function prepareMobile() {
-        options = null;
+    let options, requestInFlight = false;
+    async function authenticate(automatic = false) {
+        if (!options || requestInFlight || signal.aborted) return;
+        requestInFlight = true;
         approve.disabled = true;
-        approve.textContent = 'Preparo…';
+        if (automatic) help.textContent = 'Apro la verifica sicura del telefono…';
         try {
-            const [, result] = await Promise.all([load('webauthn.js'), post('/pair/options', {scan:match[1]}, {signal})]);
-            if (signal.aborted) return;
-            options = result;
-            approve.textContent = phone ? 'Continua' : 'Continua con passkey';
-            approve.disabled = false;
-        } catch (error) {
-            if (signal.aborted) return;
-            if (error.status === 410) {
-                display('Codice scaduto', 'Torna al computer e genera un nuovo codice.', 'mobile');
-            } else {
-                help.textContent = 'Non riesco a preparare la passkey. Verifica la connessione e riprova.';
-                approve.textContent = 'Riprova';
-                approve.disabled = false;
-            }
-        }
-    }
-    approve.onclick = async () => {
-        if (approve.disabled || signal.aborted) return;
-        if (!options) { prepareMobile(); return; }
-        approve.disabled = true;
-        try {
-            // Start the native passkey sheet directly from the tap, before any network await.
+            // Try the native iOS/Android sheet as soon as the QR page is ready.
             const assertion = SimpleWebAuthnBrowser.startAuthentication({optionsJSON:options});
             const credential = await assertion;
             await post('/pair/approve', {scan:match[1], code:match[2], credential}, {signal});
@@ -180,10 +160,42 @@
                 display('Codice scaduto', 'Torna al computer e genera un nuovo codice.', 'mobile');
             } else {
                 help.textContent = error.name === 'NotAllowedError'
-                    ? 'Accesso annullato. Quando vuoi, tocca di nuovo il pulsante per riprovare.'
+                    ? (automatic ? 'Tocca Continua per aprire il prompt nativo e confermare con Face ID.' : 'Accesso annullato. Puoi toccare di nuovo Continua per riprovare.')
                     : 'Non è stato possibile verificare la passkey. Controlla che il codice coincida e riprova.';
+                approve.textContent = 'Continua';
+                approve.hidden = false;
             }
-        } finally { if (!signal.aborted) approve.disabled = false; }
+        } finally {
+            requestInFlight = false;
+            if (!signal.aborted && approve.isConnected) approve.disabled = false;
+        }
+    }
+    async function prepareMobile() {
+        options = null;
+        approve.disabled = true;
+        approve.hidden = true;
+        try {
+            const [, result] = await Promise.all([load('webauthn.js'), post('/pair/options', {scan:match[1]}, {signal})]);
+            if (signal.aborted) return;
+            options = result;
+            // Safari can reject a modal WebAuthn request without a fresh tap.
+            // If that happens, expose a single-tap fallback instead of leaving the scan stuck.
+            authenticate(true);
+        } catch (error) {
+            if (signal.aborted) return;
+            if (error.status === 410) {
+                display('Codice scaduto', 'Torna al computer e genera un nuovo codice.', 'mobile');
+            } else {
+                help.textContent = 'Non riesco a preparare la passkey. Verifica la connessione e riprova.';
+                approve.textContent = 'Riprova';
+                approve.hidden = false;
+                approve.disabled = false;
+            }
+        }
+    }
+    approve.onclick = () => {
+        if (!options) { prepareMobile(); return; }
+        authenticate(false);
     };
     prepareMobile();
 })();
