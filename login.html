@@ -549,7 +549,7 @@
     <script defer src="site-motion.js?v=20261108-direct-entry-v2"></script>
     <link rel="stylesheet" href="fonts.css?v=20261027-hero-display-font-fix-v1">
     <link rel="stylesheet" href="page-design.css?v=20261108-unified-display-titles-v1">
-    <link rel="stylesheet" href="passkeys.css?v=20261207-webauthn-hybrid">
+    <link rel="stylesheet" href="passkeys.css?v=20261207-passkey-sheet-v1">
 </head>
 <body class="auth-page">
     <!-- Sfondo -->
@@ -730,7 +730,7 @@
 
     <!-- ── Modali (HID, Recupero Password) ── -->
 
-    <dialog id="passkey-dialog" aria-labelledby="passkey-brand" aria-describedby="passkey-help">
+    <dialog id="passkey-dialog" aria-labelledby="passkey-brand passkey-heading" aria-describedby="passkey-help">
         <header class="pk-bar">
             <h2 id="passkey-brand"><img src="IMMAGINI/LOGO-PASSKEY.webp" alt="" width="32" height="32">Passkeys</h2>
             <button type="button" id="passkey-close" aria-label="Chiudi" autofocus>×</button>
@@ -742,7 +742,6 @@
             <h3 id="passkey-heading">Accedi con passkey</h3>
             <p id="passkey-help" role="status" aria-live="polite"></p>
             <button type="button" class="pk-action" id="pair-retry" hidden>Riprova accesso</button>
-            <button type="button" class="pk-link" id="pair-back">Chiudi</button>
         </div>
     </dialog>
     <!-- Modale Recupero Password -->
@@ -773,7 +772,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check-compat.js"></script>
     <script defer src="auth-session.js?v=20261025-account-nav-v1"></script>
     <script defer src="login.js?v=20261207-passkeys"></script>
-    <script defer src="passkeys.js?v=20261207-webauthn-hybrid"></script>
+    <script defer src="passkeys.js?v=20261207-passkey-sheet-v1"></script>
 </body>
 </html>
 

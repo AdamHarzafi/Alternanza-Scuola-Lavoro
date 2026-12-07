@@ -53,12 +53,17 @@
     const art = byId('passkey-art'), logo = art.firstElementChild, help = byId('passkey-help'),
         retry = byId('pair-retry'), trigger = byId('passkey-open');
     let controller, authRequestPromise;
-    function display(title, description, mode = 'desktop') {
+    function display(title, description, mode = 'desktop', state = 'waiting') {
         byId('passkey-heading').textContent = title;
         help.textContent = description;
         dialog.dataset.mode = mode;
+        dialog.dataset.state = state;
         art.replaceChildren(logo);
         retry.hidden = true;
+    }
+    function displaySuccess() {
+        display('Accesso completato', 'Verifica confermata. La dashboard FSL si apre tra poco.', 'desktop', 'success');
+        art.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m12 24 8 8 16-17" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     }
     function reset() {
         controller?.abort();
@@ -85,7 +90,7 @@
     }
     async function desktop(force = false) {
         const signal = reset();
-        display('Conferma con passkey', 'Completa la verifica nella finestra sicura del browser. Per usare il telefono, scegli l’opzione per un altro dispositivo e scansiona il QR generato dal browser.', 'desktop');
+        display('Accedi con passkey', 'Conferma nella finestra sicura del browser. Per usare il telefono, scegli un altro dispositivo e inquadra il QR mostrato dal browser.', 'desktop');
         if (!window.PublicKeyCredential) {
             help.textContent = 'Questo browser non supporta le passkey. Puoi accedere con email e password.';
             return;
@@ -101,8 +106,13 @@
             const result = await post('/auth/finish', {ticket:pending.ticket, credential}, {signal});
             if (signal.aborted) return;
             authRequestPromise = null;
-            display('Accesso autorizzato', 'Apro la tua dashboard FSL…', 'desktop');
             const {user} = await window.auth.signInWithCustomToken(result.token);
+            if (signal.aborted) {
+                if (window.auth.currentUser?.uid === user.uid) await window.auth.signOut();
+                return;
+            }
+            displaySuccess();
+            await new Promise(resolve => setTimeout(resolve, 680));
             if (signal.aborted) {
                 if (window.auth.currentUser?.uid === user.uid) await window.auth.signOut();
                 return;
