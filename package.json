@@ -9,5 +9,10 @@
     "build": "node build-site.js",
     "lint": "node -c server.js",
     "test": "node --test tests/auth.test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "clean-css": "^5.3.3",
+    "html-minifier-terser": "^7.2.0",
+    "terser": "^5.51.4"
   }
 }

@@ -1,1 +1,24 @@
 permalink: pretty
+exclude:
+  - build
+  - build-site.js
+  - dist
+  - firebase
+  - LICENSE.md
+  - node_modules
+  - output
+  - package-lock.json
+  - package.json
+  - passkeys-service
+  - push
+  - README.md
+  - SECURITY.md
+  - server.js
+  - site-files.cjs
+  - tests
+  - "*.cjs"
+  - "*.json"
+  - "*.jsonc"
+  - "*.py"
+  - "*.rules"
+  - "*.sql"

@@ -133,7 +133,7 @@ Questa procedura descrive come segnalare problemi: non certifica la sicurezza de
 
 In particolare, non prova la presenza o l’efficacia di crittografia end-to-end, limitazione delle richieste lato server, verifica server dei token anti-bot, regole Firebase, backup o procedure di ripristino. Questi aspetti richiedono controlli specifici sui servizi e sui processi effettivamente utilizzati.
 
-La presenza di controlli nel frontend non basta a dimostrare che i dati siano protetti da accessi non autorizzati.
+La presenza di controlli nel frontend non basta a dimostrare che i dati siano protetti da accessi non autorizzati. La distribuzione client è minificata e usa identificatori locali abbreviati: questo ostacola soltanto la lettura, perché i file e i valori inviati al browser restano accessibili e non devono contenere segreti.
 
 ## Assistenza e privacy
 

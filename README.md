@@ -180,7 +180,7 @@ npm run build
 
 - `lint` controlla esclusivamente la sintassi di `server.js`: non è un controllo completo di tutto il progetto.
 - I test coprono comportamenti dei caroselli e delle animazioni, incluse preferenze di movimento ridotto e navigazione nel carosello.
-- La build ricrea `dist/client/` e `dist/server/index.js`. Eseguirla solo dalla copia corretta del progetto: il precedente contenuto di `dist/` viene sostituito.
+- La build ricrea `dist/client/` e `dist/server/index.js`, compatta HTML, CSS e JavaScript e abbrevia gli identificatori locali. Rimuove i commenti ordinari e conserva le note di licenza. Eseguirla solo dalla copia corretta del progetto: il precedente contenuto di `dist/` viene sostituito.
 
 Questi controlli non verificano le regole Firebase, i servizi esterni, l’intero flusso di autenticazione o la conformità dell’interfaccia.
 

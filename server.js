@@ -12,6 +12,16 @@ const mimeTypes = {
     '.mp4': 'video/mp4', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json'
 };
 
+const securityHeaders = {
+    'Content-Security-Policy': "frame-ancestors 'none'",
+    'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    'Permissions-Policy': 'geolocation=(), payment=(), usb=()',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'X-Permitted-Cross-Domain-Policies': 'none'
+};
+
 function createServer(root = __dirname) {
     return http.createServer(async (request, response) => {
         if (!['GET', 'HEAD'].includes(request.method)) {
@@ -36,9 +46,11 @@ function createServer(root = __dirname) {
                 relative = '404.html';
                 bytes = await fs.readFile(path.join(root, relative));
             }
+            if (relative === '404.html') bytes = Buffer.from(bytes.toString('utf8').replace('<base href="/Alternanza-Scuola-Lavoro/">', '<base href="/">'));
             response.writeHead(status, {
                 'Content-Type': mimeTypes[path.extname(relative).toLowerCase()] || 'application/octet-stream',
-                'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
+                'Cache-Control': 'no-store',
+                ...securityHeaders
             });
             response.end(request.method === 'HEAD' ? undefined : bytes);
         } catch {

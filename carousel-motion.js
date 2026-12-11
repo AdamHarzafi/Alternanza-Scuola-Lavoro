@@ -1,15 +1,1 @@
-// Shared reveal for homepage, account and accessibility players.
-(() => {
-    if (!('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver(entries => {
-        entries.forEach(entry => {
-            entry.target.classList.toggle('is-player-visible', entry.isIntersecting);
-        });
-    }, { rootMargin: '-64px 0px -48px 0px', threshold: 0 });
-
-    document.querySelectorAll('.carousel-player').forEach(player => {
-        // Observe the stationary wrapper, not the expanding capsule.
-        player.classList.add('has-scroll-reveal');
-        observer.observe(player);
-    });
-})();
+(()=>{if(!("IntersectionObserver"in window))return;const e=new IntersectionObserver(e=>{e.forEach(e=>{e.target.classList.toggle("is-player-visible",e.isIntersecting)})},{rootMargin:"-64px 0px -48px 0px",threshold:0});document.querySelectorAll(".carousel-player").forEach(r=>{r.classList.add("has-scroll-reveal"),e.observe(r)})})();
