@@ -10,6 +10,7 @@ exclude:
   - package-lock.json
   - package.json
   - passkeys-service
+  - donations-service
   - push
   - README.md
   - SECURITY.md

@@ -1,0 +1,11 @@
+{
+  "name": "harzafi-donazioni-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-13",
+  "account_id": "52bc898c3039afd4fc776dec6e5570e7",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ratelimits": [
+    { "name": "SESSION_LIMIT", "namespace_id": "4703", "simple": { "limit": 10, "period": 60 } }
+  ]
+}

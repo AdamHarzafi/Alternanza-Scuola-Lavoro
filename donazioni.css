@@ -89,6 +89,15 @@
   text-decoration: none;
 }
 .giving-button:hover { background: #005bb8; }
+#stripe-trial fieldset { border: 0; padding: 0; margin: 20px 0 0; }
+#stripe-trial legend { font-weight: 600; }
+.trial-amounts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+.trial-amounts label { display: flex; align-items: center; gap: 8px; padding: 10px 14px; min-height: 44px; border-radius: 12px; background: #f5f5f7; cursor: pointer; }
+.trial-amounts label:has(:checked) { background: #e3f1ff; }
+#stripe-trial button { border: 0; cursor: pointer; font-size: 16px; }
+#stripe-trial button:disabled { opacity: .6; }
+#trial-status:not(:empty) { margin-top: 16px; font-size: 16px; }
+#stripe-checkout { grid-column: 1 / -1; min-width: 0; scroll-margin-top: 68px; }
 .giving-contact {
   width: min(960px, calc(100% - 64px));
   margin: auto;
