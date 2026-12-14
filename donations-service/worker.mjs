@@ -19,7 +19,7 @@ export default {
     if (path === '/config' && request.method === 'GET') {
       return reply({ publishableKey: ready ? env.STRIPE_PUBLISHABLE_KEY : null });
     }
-    if (path !== '/session' || request.method !== 'POST') return reply({}, 404);
+    if (!['/session', '/intent'].includes(path) || request.method !== 'POST') return reply({}, 404);
     if (!ready) return reply({}, 503);
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reply({}, 415);
     const data = await request.json().catch(() => null);
@@ -29,7 +29,11 @@ export default {
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (!(await env.SESSION_LIMIT.limit({ key: ip })).success) return reply({}, 429);
 
-    const body = new URLSearchParams({
+    const inline = path === '/intent';
+    const body = new URLSearchParams(inline ? {
+      amount: String(data.amount), currency: 'eur', description: 'Donazione di prova a Harzafi FSL',
+      'payment_method_types[0]': 'card'
+    } : {
       mode: 'payment', ui_mode: 'embedded_page', submit_type: 'donate',
       redirect_on_completion: 'never', locale: 'it',
       'payment_method_types[0]': 'card',
@@ -39,12 +43,13 @@ export default {
       'line_items[0][quantity]': '1'
     });
     try {
-      const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      const resource = inline ? 'payment_intents' : 'checkout/sessions';
+      const response = await fetch('https://api.stripe.com/v1/' + resource, {
         method: 'POST', body,
         headers: {
           Authorization: 'Bearer ' + env.STRIPE_SECRET_KEY,
           'Stripe-Version': '2026-03-25.dahlia',
-          'Idempotency-Key': 'donazioni-test-' + data.attempt
+          'Idempotency-Key': (inline ? 'donazioni-carta-' : 'donazioni-test-') + data.attempt
         }
       });
       if (!response.ok) return reply({}, 502);
