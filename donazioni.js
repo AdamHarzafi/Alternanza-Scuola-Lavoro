@@ -35,7 +35,7 @@
       if (!response.ok) return;
       key = (await response.json()).publishableKey;
       if (!key?.startsWith('pk_test_')) return;
-      form.previousElementSibling.textContent = 'Simula una donazione con una carta di prova. Nessun importo verrà addebitato.';
+      form.previousElementSibling.textContent = 'Simula una donazione con dati fittizi e una carta di prova. Nessun importo verrà addebitato.';
       form.hidden = false;
     } catch { /* The static page reports availability when the service is offline. */ }
   }
@@ -50,12 +50,18 @@
     });
     if (!response.ok) throw new Error('Intent unavailable');
     const { clientSecret } = await response.json();
-    elements = stripe.elements({ clientSecret, appearance: {
-      theme: 'stripe', variables: { fontFamily: 'system-ui, sans-serif', colorPrimary: '#006bd6', borderRadius: '12px' }
-    } });
+    const fontUrl = new URL('fonts/SF-Pro-Variable-latin.woff2', document.baseURI).href;
+    elements = stripe.elements({
+      clientSecret,
+      fonts: [{ family: 'SF Pro Text', src: `url("${fontUrl}") format("woff2")`, weight: '100 900' }],
+      appearance: {
+        theme: 'stripe',
+        variables: { fontFamily: '"SF Pro Text", -apple-system, system-ui, sans-serif', colorPrimary: '#006bd6', borderRadius: '12px' }
+      }
+    });
     card = elements.create('payment', {
       wallets: { applePay: 'never', googlePay: 'never', link: 'never' },
-      fields: { billingDetails: { address: 'if_required' } }
+      fields: { billingDetails: { name: 'never', email: 'never', address: 'if_required' } }
     });
     const mountedCard = card;
     card.once('ready', () => {
@@ -96,7 +102,15 @@
       } else {
         status.textContent = 'Conferma in corso…';
         const { error, paymentIntent } = await stripe.confirmPayment({
-          elements, redirect: 'if_required'
+          elements, redirect: 'if_required',
+          confirmParams: {
+            payment_method_data: {
+              billing_details: {
+                name: [form.elements.givenName, form.elements.familyName].map(field => field.value.trim()).join(' '),
+                email: form.elements.email.value.trim()
+              }
+            }
+          }
         });
         if (error) {
           status.textContent = error.message || 'Controlla i dati della carta e riprova.';

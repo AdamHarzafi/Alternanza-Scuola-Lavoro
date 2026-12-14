@@ -12,9 +12,9 @@
   <link rel="stylesheet" href="modern.css?v=20261211-pub2">
   <link rel="stylesheet" href="fonts.css?v=20261211-pub2">
   <link rel="stylesheet" href="navbar-refinement.css?v=20261211-pub2">
-  <link rel="stylesheet" href="donazioni.css?v=carta-v1">
+  <link rel="stylesheet" href="donazioni.css?v=carta-v2">
   <script defer src="navbar.js?v=20261211-pub2"></script>
-  <script defer src="donazioni.js?v=carta-v1"></script>
+  <script defer src="donazioni.js?v=carta-v2"></script>
 </head>
 <body class="support-page donations-page">
   <nav class="navbar-wrapper glass home-mainnav" aria-label="Navigazione principale"> <div class="nav-content"> <div class="home-nav-brand"> <a class="nav-logo" href="index.html#home-hero" aria-label="Harzafi FSL — inizio"> Harzafi FSL </a> </div> <div class="nav-links" id="site-primary-links"> <a href="index.html#features">Esplora</a> <a href="supporto.html">Supporto</a> <a href="index.html#footer">Contatti</a> </div> <div class="home-nav-actions"> <button class="nav-menu-toggle home-nav-chevron" type="button" aria-expanded="false" aria-controls="site-primary-links" aria-label="Apri il menu"> <svg class="nav-toggle-glyph" viewBox="0 0 16 9" aria-hidden="true"><path d="M3.5 2.25 8 6.75l4.5-4.5"/></svg> </button> <a class="nav-mobile-account home-nav-action" href="login.html">Accedi</a> </div> </div> </nav>
@@ -46,6 +46,11 @@
               <label><input type="radio" name="amount" value="2500">25 €</label>
             </div>
           </fieldset>
+          <div class="donor-fields">
+            <label>Nome<input name="givenName" autocomplete="given-name" required pattern=".*\S.*" maxlength="120"></label>
+            <label>Cognome<input name="familyName" autocomplete="family-name" required pattern=".*\S.*" maxlength="120"></label>
+            <label class="donor-email">Email<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+          </div>
           <div id="trial-card" hidden>
             <p class="card-help">Usa la carta di prova 4242 4242 4242 4242, una scadenza futura e un CVC di tre cifre.</p>
             <div id="card-fields"></div>
