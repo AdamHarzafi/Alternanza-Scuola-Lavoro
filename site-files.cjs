@@ -2,7 +2,7 @@ const path = require('node:path');
 
 const publicPages = new Set([
     'index.html', 'login.html', 'dashboard.html', 'privacy.html',
-    'privacy-account.html', 'accessibilita.html', 'supporto.html',
+    'privacy-account.html', 'accessibilita.html', 'supporto.html', 'donazioni.html',
     'termini.html', 'reset-password.html', '404.html', 'impostazioni.html', 'messaggi.html'
 ]);
 const assetDirectories = ['IMMAGINI', 'fonts', 'src'];
