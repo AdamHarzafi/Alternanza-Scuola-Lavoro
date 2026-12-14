@@ -7,76 +7,6 @@
 @media (max-width: 833px) {
   .donations-page main { padding-top: calc(48px + env(safe-area-inset-top, 0px)); }
 }
-.giving-mosaic {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: clamp(185px, 18vw, 325px) auto;
-  background: #09284c;
-  isolation: isolate;
-}
-.giving-mosaic .tile {
-  display: grid;
-  place-items: center;
-  position: relative;
-  overflow: hidden;
-  min-width: 0;
-  min-height: 0;
-}
-.giving-mosaic img { display: block; max-width: none; pointer-events: none; }
-.tile-rings {
-  grid-area: 1 / 1 / 3 / 2;
-  background: #b7acf0;
-}
-.tile-rings img { position: absolute; width: clamp(240px, 27vw, 520px); right: -40%; transform: rotate(27deg); }
-.tile-book { grid-area: 1 / 2 / 2 / 5; background: #8d78cd; }
-.tile-book img { width: min(57%, 220px); transform: rotate(-12deg); filter: drop-shadow(4px 12px 9px #3023733b); }
-.tile-gift { grid-area: 1 / 5 / 2 / 8; background: #e2f5fc; }
-.parcel {
-  width: min(44%, 170px);
-  aspect-ratio: 1.36;
-  position: relative;
-  border-radius: 5%;
-  margin-top: 12%;
-  transform: rotate(-7deg);
-  background: repeating-linear-gradient(45deg, #427de8 0 7%, #9adefc 7% 14%);
-  box-shadow: inset -4px -5px 0 #174c9a29, 4px 8px 14px #235c911e;
-}
-.parcel::before, .parcel::after {
-  content: "";
-  position: absolute;
-  bottom: 99%;
-  width: 43%;
-  height: 39%;
-  border: clamp(5px, .65vw, 11px) solid #2547a8;
-  box-sizing: border-box;
-}
-.parcel::before { right: 49%; border-radius: 80% 75% 4% 75%; transform: skewY(16deg); }
-.parcel::after { left: 49%; border-radius: 75% 80% 75% 4%; transform: skewY(-16deg); }
-.parcel i, .parcel b { display: block; position: absolute; background: #2547a8; }
-.parcel i { inset: 0 44%; }
-.parcel b { inset: 28% 0 58%; }
-.tile-device { grid-area: 1 / 8 / 2 / 12; background: #26afe2; }
-.tile-device img { position: absolute; width: 86%; top: 8%; transform: rotate(7deg); }
-.tile-stripes {
-  grid-area: 1 / 12 / 3 / 13;
-  background: repeating-linear-gradient(136deg, #bba8ec 0 40px, #614daf 40px 72px, #ffae99 72px 94px, #ffdad0 94px 108px, #305995 108px 142px, #a5e1f3 142px 175px);
-}
-.tile-wordmark { grid-area: 2 / 2 / 3 / 4; background: #99dcfa; }
-.tile-wordmark img { position: absolute; width: 155%; transform: rotate(-25deg); opacity: .8; mix-blend-mode: soft-light; }
-.tile-medal { grid-area: 2 / 10 / 3 / 12; background: #b2a1e5; }
-.tile-medal img { position: absolute; width: 80%; transform: rotate(15deg); filter: drop-shadow(4px 12px 9px #56478340); }
-.giving-intro {
-  grid-area: 2 / 4 / 3 / 10;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  text-align: center;
-  padding: clamp(55px, 5vw, 88px) clamp(20px, 3vw, 58px);
-  color: white;
-}
-.giving-intro h1, .giving-contact h2 { margin: 0; letter-spacing: -.05em; font-weight: 650; line-height: 1.05; }
-.giving-intro h1 { font-size: clamp(38px, 4.2vw, 78px); color: inherit; }
-.giving-intro p { margin: 12px 0 24px; max-width: 32ch; color: #ecf4ff; font-size: clamp(18px, 1.6vw, 28px); font-weight: 400; line-height: 1.25; text-wrap: balance; }
 .giving-button {
   display: inline-flex;
   align-items: center;
@@ -107,29 +37,12 @@
   grid-template-columns: 1fr 1.15fr;
   gap: 48px;
 }
-.giving-contact h2 { font-size: clamp(32px, 3.2vw, 54px); }
+.giving-contact h1 { margin: 0; font-size: clamp(32px, 3.2vw, 54px); font-weight: 650; letter-spacing: -.05em; line-height: 1.05; }
 .giving-contact p { margin: 0; font-size: 19px; line-height: 1.5; color: #424650; }
 .giving-button:focus-visible { outline: 3px solid #65afef; outline-offset: 4px; }
 @media (max-width: 760px) {
-  .giving-mosaic { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: clamp(115px, 28vw, 200px) auto 56px; }
-  .tile-rings { grid-area: 3 / 1 / 4 / 3; }
-  .tile-rings img { width: 125%; right: 0; }
-  .tile-book { grid-area: 1 / 1 / 2 / 3; }
-  .tile-gift { grid-area: 1 / 3 / 2 / 5; }
-  .tile-device { grid-area: 1 / 5 / 2 / 7; }
-  .tile-device img { width: 110%; }
-  .giving-intro { grid-area: 2 / 1 / 3 / 7; padding: 48px 20px; }
-  .tile-wordmark { grid-area: 3 / 3 / 4 / 5; }
-  .tile-stripes { grid-area: 3 / 5 / 4 / 7; }
-  .giving-mosaic .tile-medal { display: none; }
   .giving-contact { width: calc(100% - 48px); grid-template-columns: 1fr; gap: 16px; padding: 52px 0 40px; }
   .giving-contact p { font-size: 17px; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .giving-intro > * { animation: giving-arrive .45s ease-out backwards; }
-  .giving-intro p { animation-delay: 50ms; }
-  .giving-intro .giving-button { animation-delay: 100ms; }
-  @keyframes giving-arrive { from { opacity: 0; transform: translateY(6px); } }
 }
 @media (prefers-reduced-motion: reduce) {
   html:has(.donations-page) { scroll-behavior: auto; }
