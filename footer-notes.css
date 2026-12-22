@@ -30,7 +30,7 @@ main sup.note-ref > a::after {
 
 .harzafi-footer .footer-notes {
     position: relative;
-    max-width: 980px;
+    max-width: 1080px;
     margin: 0 auto clamp(32px, 4vw, 52px);
     padding-bottom: 1.5em;
     border-bottom: 1px solid #d2d2d7;
@@ -42,7 +42,7 @@ main sup.note-ref > a::after {
 }
 
 .footer-notes + .harzafi-footer-inner {
-    max-width: 980px;
+    max-width: 1080px;
     scroll-margin-top: 84px;
 }
 
